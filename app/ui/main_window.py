@@ -7,6 +7,7 @@ from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
 from app.ui.widgets.kanji_graph import KanjiGraphView
+from app.ui.widgets.catalog_views import DictionaryView, KanjiIndexView, ListsView
 
 class MainWindow(QMainWindow):
     def __init__(self, db_conn, translator_service):
@@ -46,6 +47,12 @@ class MainWindow(QMainWindow):
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
         self.kanji_view.back_requested.connect(lambda: self.navigate("random"))
+
+        self.dictionary_view = DictionaryView(self.db_conn)
+        self.dictionary_view.word_selected.connect(self.show_word_detail)
+        self.kanji_index_view = KanjiIndexView(self.db_conn)
+        self.kanji_index_view.kanji_selected.connect(self.show_kanji)
+        self.lists_view = ListsView(self.db_conn)
         
         self.settings_view = self.create_settings_view()
         
@@ -53,7 +60,10 @@ class MainWindow(QMainWindow):
         self.stacked_views.addWidget(self.randomizer_view) # index 0
         self.stacked_views.addWidget(self.detail_view)     # index 1
         self.stacked_views.addWidget(self.kanji_view)      # index 2
-        self.stacked_views.addWidget(self.settings_view)   # index 3
+        self.stacked_views.addWidget(self.kanji_index_view) # index 3
+        self.stacked_views.addWidget(self.dictionary_view) # index 4
+        self.stacked_views.addWidget(self.lists_view)      # index 5
+        self.stacked_views.addWidget(self.settings_view)   # index 6
         
         self.apply_theme(self.current_theme)
         
@@ -83,7 +93,14 @@ class MainWindow(QMainWindow):
         if nav_id == "random":
             self.stacked_views.setCurrentWidget(self.randomizer_view)
         elif nav_id == "kanji":
-            self.stacked_views.setCurrentWidget(self.kanji_view)
+            self.kanji_index_view.refresh()
+            self.stacked_views.setCurrentWidget(self.kanji_index_view)
+        elif nav_id == "dict":
+            self.dictionary_view.refresh()
+            self.stacked_views.setCurrentWidget(self.dictionary_view)
+        elif nav_id == "lists":
+            self.lists_view.refresh()
+            self.stacked_views.setCurrentWidget(self.lists_view)
         elif nav_id == "settings":
             self.stacked_views.setCurrentWidget(self.settings_view)
         else:

@@ -22,7 +22,7 @@ class RandomizerView(QWidget):
         
         controls_layout.addWidget(QLabel("Nivel:"))
         self.combo_nivel = QComboBox()
-        self.combo_nivel.addItems(["N5", "N4", "N3", "N2", "N1"])
+        self.combo_nivel.addItems(["Todos", "N5", "N4", "N3", "N2", "N1"])
         controls_layout.addWidget(self.combo_nivel)
         
         controls_layout.addWidget(QLabel("Cantidad:"))
@@ -39,6 +39,10 @@ class RandomizerView(QWidget):
         controls_layout.addWidget(self.btn_sacar)
         
         layout.addLayout(controls_layout)
+
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
         
         # Grid de resultados (FlowLayout para responsividad)
         from app.ui.widgets.flow_layout import FlowLayout
@@ -65,19 +69,31 @@ class RandomizerView(QWidget):
             if item.widget():
                 item.widget().deleteLater()
                 
-        nivel = int(self.combo_nivel.currentText()[1])
+        nivel_texto = self.combo_nivel.currentText()
         cantidad = self.spin_cantidad.value()
         
         cursor = self.db_conn.cursor()
-        cursor.execute("""
-            SELECT id, texto, lectura_kana, significado_es, significado_en 
-            FROM word 
-            WHERE jlpt = ? 
-            ORDER BY RANDOM() 
-            LIMIT ?
-        """, (nivel, cantidad))
+        if nivel_texto == "Todos":
+            cursor.execute("""
+                SELECT id, texto, lectura_kana, significado_es, significado_en
+                FROM word ORDER BY RANDOM() LIMIT ?
+            """, (cantidad,))
+        else:
+            nivel = int(nivel_texto[1])
+            cursor.execute("""
+                SELECT id, texto, lectura_kana, significado_es, significado_en
+                FROM word WHERE jlpt = ? ORDER BY RANDOM() LIMIT ?
+            """, (nivel, cantidad))
         
         resultados = cursor.fetchall()
+
+        if not resultados:
+            self.status.setText(
+                f"No hay palabras marcadas como {nivel_texto} en la base. "
+                "JMdict no incluye niveles JLPT; importa una lista comunitaria para activar este filtro."
+            )
+            return
+        self.status.setText(f"{len(resultados)} palabras encontradas.")
         
         for p in resultados:
             tarjeta = WordMiniCard(p['id'], p['texto'], p['lectura_kana'], p['significado_es'] or p['significado_en'])

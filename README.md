@@ -127,9 +127,13 @@ python app\main.py
 En la interfaz:
 
 - `Aleatorizador` muestra palabras cargadas.
+- El nivel `Todos` muestra las entradas de JMdict aunque todavía no tengan nivel JLPT.
+- Los niveles `N5` a `N1` solo muestran palabras que tengan ese valor en `word.jlpt`; JMdict no proporciona niveles JLPT de vocabulario por sí mismo.
 - Al abrir una palabra, los chips de kanji llevan a `Kanji / Grafo`.
 - La ficha de kanji muestra la animación de trazos, la lista agrupada por JLPT y el grafo interactivo.
 - En el grafo, arrastra nodos, usa la rueda para ampliar y haz doble clic en una palabra para centrar el grafo en uno de sus kanji.
+- `Diccionario` permite buscar entre las palabras cargadas y `Kanji / Grafo` muestra el índice completo.
+- `Listas` mostrará las listas creadas; si está vacío, aún no se ha importado ninguna lista de usuario o JLPT.
 
 ## Desarrollo y comprobaciones
 
