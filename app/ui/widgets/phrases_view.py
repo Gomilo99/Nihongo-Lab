@@ -1,31 +1,50 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
+    QFrame,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QHBoxLayout,
     QVBoxLayout,
     QWidget,
+    QFormLayout,
 )
 
 
 class PhrasesView(QWidget):
-    """Editor local de frases con tags, listas y enlaces a palabras."""
+    """Vista de frases con búsqueda, filtros y presentación tipo flashcard."""
 
     def __init__(self, db_conn, parent=None):
         super().__init__(parent)
         self.db_conn = db_conn
         self._phrase_id = None
 
+        # ── Barra de búsqueda ──────────────────────────────────────────────
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Buscar en frases japonesas o traducciones")
+        self.search.setPlaceholderText("Buscar en frases japonesas o traducciones…")
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
+
+        # ── Filtros ────────────────────────────────────────────────────────
+        self.filter_origin = QComboBox()
+        self.filter_origin.addItems(["Todas", "mia", "tatoeba", "corregida"])
+        self.filter_origin.currentTextChanged.connect(self.refresh)
+
+        self.sort_combo = QComboBox()
+        self.sort_combo.addItems(["Más recientes", "Más antiguas", "Japonés A→Z"])
+        self.sort_combo.currentTextChanged.connect(self.refresh)
+
+        filters_row = QHBoxLayout()
+        filters_row.addWidget(QLabel("Origen:"))
+        filters_row.addWidget(self.filter_origin)
+        filters_row.addWidget(QLabel("Ordenar:"))
+        filters_row.addWidget(self.sort_combo)
+        filters_row.addStretch()
+
+        # ── Formulario de edición ──────────────────────────────────────────
         self.japanese = QLineEdit()
         self.japanese.setPlaceholderText("Frase en japonés")
         self.translation = QLineEdit()
@@ -34,79 +53,136 @@ class PhrasesView(QWidget):
         self.origin.addItems(["mia", "tatoeba", "corregida"])
         self.tags = QLineEdit()
         self.tags.setPlaceholderText("Tags separados por comas")
-        self.lists = QListWidget()
-        self.lists.setSelectionMode(QAbstractItemView.MultiSelection)
         self.save_button = QPushButton("Guardar frase")
         self.save_button.clicked.connect(self._save)
         self.clear_button = QPushButton("Limpiar")
         self.clear_button.clicked.connect(self._clear_form)
+
+        form_fields = QFormLayout()
+        form_fields.addRow("Japonés:", self.japanese)
+        form_fields.addRow("Traducción:", self.translation)
+        form_fields.addRow("Origen:", self.origin)
+        form_fields.addRow("Tags:", self.tags)
+
+        form_actions = QHBoxLayout()
+        form_actions.addStretch()
+        form_actions.addWidget(self.clear_button)
+        form_actions.addWidget(self.save_button)
+
+        self.form_panel = QWidget()
+        form_layout = QVBoxLayout(self.form_panel)
+        form_layout.setContentsMargins(12, 12, 12, 12)
+        form_layout.addLayout(form_fields)
+        form_layout.addLayout(form_actions)
+        self.form_panel.setVisible(False)
+
+        self.toggle_form_btn = QPushButton("＋  Nueva frase")
+        self.toggle_form_btn.setCheckable(True)
+        self.toggle_form_btn.toggled.connect(self._toggle_form)
+
+        # ── Estado y lista de resultados ───────────────────────────────────
         self.status = QLabel()
+        self.status.setProperty("class", "Secondary")
 
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Japonés", "Español", "Origen", "Guardada"])
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.cellClicked.connect(self._select_phrase)
+        self.results = QListWidget()
+        self.results.setSpacing(6)
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.results.itemClicked.connect(self._card_clicked)
 
+        # ── Layout principal ───────────────────────────────────────────────
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
+        layout.setSpacing(8)
+
         title = QLabel("Frases")
         title.setProperty("class", "Title")
         layout.addWidget(title)
         layout.addWidget(self.search)
-
-        form = QVBoxLayout()
-        form.addWidget(self.japanese)
-        form.addWidget(self.translation)
-        row = QHBoxLayout()
-        row.addWidget(self.origin)
-        row.addWidget(self.tags, 1)
-        row.addWidget(self.save_button)
-        row.addWidget(self.clear_button)
-        form.addLayout(row)
-        form.addWidget(QLabel("Listas de la frase:"))
-        form.addWidget(self.lists)
-        layout.addLayout(form)
+        layout.addLayout(filters_row)
+        layout.addWidget(self.toggle_form_btn)
+        layout.addWidget(self.form_panel)
         layout.addWidget(self.status)
-        layout.addWidget(self.table, 1)
+        layout.addWidget(self.results, 1)
+
         self.refresh()
 
-    def refresh(self, text=""):
-        pattern = f"%{text.strip()}%"
+    # ── Helpers ────────────────────────────────────────────────────────────
+
+    def _toggle_form(self, checked):
+        self.form_panel.setVisible(checked)
+        if not checked:
+            self._clear_form()
+        self.toggle_form_btn.setText(
+            "✕  Cerrar formulario" if checked else "＋  Nueva frase"
+        )
+
+    def refresh(self, _=None):
+        text = self.search.text().strip()
+        pattern = f"%{text}%"
+
+        origin_filter = self.filter_origin.currentText()
+        sort_key = self.sort_combo.currentText()
+
+        origin_clause = ""
+        params = [pattern, pattern]
+        if origin_filter != "Todas":
+            origin_clause = "AND origen = ?"
+            params.append(origin_filter)
+
+        order = {
+            "Más recientes": "ORDER BY fecha DESC, id DESC",
+            "Más antiguas": "ORDER BY fecha ASC, id ASC",
+            "Japonés A→Z": "ORDER BY texto_ja ASC",
+        }.get(sort_key, "ORDER BY fecha DESC, id DESC")
+
         rows = self.db_conn.execute(
-            """
+            f"""
             SELECT id, texto_ja, traduccion_es, origen, fecha
             FROM oracion
-            WHERE texto_ja LIKE ? OR traduccion_es LIKE ?
-            ORDER BY fecha DESC, id DESC LIMIT 500
+            WHERE (texto_ja LIKE ? OR traduccion_es LIKE ?)
+            {origin_clause}
+            {order}
+            LIMIT 500
             """,
-            (pattern, pattern),
+            params,
         ).fetchall()
-        self.table.setRowCount(len(rows))
-        for row_index, row in enumerate(rows):
-            values = (row["texto_ja"], row["traduccion_es"] or "", row["origen"] or "mia", row["fecha"])
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                if column == 0:
-                    item.setData(Qt.UserRole, row["id"])
-                self.table.setItem(row_index, column, item)
-        self._load_lists()
+
+        self.results.clear()
+        for row in rows:
+            # Cargar tags de la frase
+            tags = self.db_conn.execute(
+                "SELECT t.nombre, t.color FROM tag t "
+                "JOIN oracion_tag ot ON ot.tag_id = t.id "
+                "WHERE ot.oracion_id = ? ORDER BY t.nombre",
+                (row["id"],),
+            ).fetchall()
+            # Cargar kanjis únicos asociados a la frase
+            kanjis = self.db_conn.execute(
+                """
+                SELECT DISTINCT k.caracter, k.id
+                FROM kanji k
+                JOIN word_kanji wk ON wk.kanji_id = k.id
+                JOIN oracion_word ow ON ow.word_id = wk.word_id
+                WHERE ow.oracion_id = ?
+                ORDER BY k.caracter
+                LIMIT 20
+                """,
+                (row["id"],),
+            ).fetchall()
+            item = QListWidgetItem()
+            item.setData(Qt.UserRole, row["id"])
+            card = _PhraseCard(row, tags=list(tags), kanjis=list(kanjis))
+            item.setSizeHint(card.sizeHint())
+            self.results.addItem(item)
+            self.results.setItemWidget(item, card)
+
         self.status.setText(f"{len(rows)} frases guardadas.")
 
-    def _load_lists(self):
-        self.lists.clear()
-        rows = self.db_conn.execute("SELECT id, nombre FROM lista ORDER BY nombre").fetchall()
-        for row in rows:
-            item = QListWidgetItem(row["nombre"])
-            item.setData(Qt.UserRole, row["id"])
-            self.lists.addItem(item)
-
-    def _select_phrase(self, row, _column):
-        item = self.table.item(row, 0)
-        if not item:
-            return
+    def _card_clicked(self, item):
         phrase_id = item.data(Qt.UserRole)
-        phrase = self.db_conn.execute("SELECT * FROM oracion WHERE id = ?", (phrase_id,)).fetchone()
+        phrase = self.db_conn.execute(
+            "SELECT * FROM oracion WHERE id = ?", (phrase_id,)
+        ).fetchone()
         if not phrase:
             return
         self._phrase_id = phrase_id
@@ -114,18 +190,14 @@ class PhrasesView(QWidget):
         self.translation.setText(phrase["traduccion_es"] or "")
         self.origin.setCurrentText(phrase["origen"] or "mia")
         tags = self.db_conn.execute(
-            "SELECT t.nombre FROM tag t JOIN oracion_tag ot ON ot.tag_id = t.id WHERE ot.oracion_id = ? ORDER BY t.nombre",
+            "SELECT t.nombre FROM tag t JOIN oracion_tag ot ON ot.tag_id = t.id "
+            "WHERE ot.oracion_id = ? ORDER BY t.nombre",
             (phrase_id,),
         ).fetchall()
         self.tags.setText(", ".join(row["nombre"] for row in tags))
-        selected = {
-            row["lista_id"] for row in self.db_conn.execute(
-                "SELECT lista_id FROM oracion_lista WHERE oracion_id = ?", (phrase_id,)
-            ).fetchall()
-        }
-        for index in range(self.lists.count()):
-            self.lists.item(index).setSelected(self.lists.item(index).data(Qt.UserRole) in selected)
         self.save_button.setText("Actualizar frase")
+        if not self.toggle_form_btn.isChecked():
+            self.toggle_form_btn.setChecked(True)
 
     def _save(self):
         japanese = self.japanese.text().strip()
@@ -135,7 +207,8 @@ class PhrasesView(QWidget):
         values = (japanese, self.translation.text().strip(), self.origin.currentText())
         if self._phrase_id is None:
             cursor = self.db_conn.execute(
-                "INSERT INTO oracion (texto_ja, traduccion_es, origen) VALUES (?, ?, ?)", values
+                "INSERT INTO oracion (texto_ja, traduccion_es, origen) VALUES (?, ?, ?)",
+                values,
             )
             phrase_id = cursor.lastrowid
         else:
@@ -144,20 +217,16 @@ class PhrasesView(QWidget):
                 "UPDATE oracion SET texto_ja = ?, traduccion_es = ?, origen = ? WHERE id = ?",
                 (*values, phrase_id),
             )
-            self.db_conn.execute("DELETE FROM oracion_lista WHERE oracion_id = ?", (phrase_id,))
             self.db_conn.execute("DELETE FROM oracion_tag WHERE oracion_id = ?", (phrase_id,))
             self.db_conn.execute("DELETE FROM oracion_word WHERE oracion_id = ?", (phrase_id,))
 
         self._link_words(phrase_id, japanese)
         self._save_tags(phrase_id)
-        for item in self.lists.selectedItems():
-            self.db_conn.execute(
-                "INSERT OR IGNORE INTO oracion_lista (oracion_id, lista_id) VALUES (?, ?)",
-                (phrase_id, item.data(Qt.UserRole)),
-            )
         self.db_conn.commit()
         self.status.setText("Frase guardada y palabras relacionadas actualizadas.")
-        self.refresh(self.search.text())
+        self._clear_form()
+        self.toggle_form_btn.setChecked(False)
+        self.refresh()
 
     def _link_words(self, phrase_id, japanese):
         words = self.db_conn.execute(
@@ -165,7 +234,11 @@ class PhrasesView(QWidget):
         ).fetchall()
         linked = set()
         for word in words:
-            if (word["texto"] in japanese or word["lectura_kana"] and word["lectura_kana"] in japanese) and word["id"] not in linked:
+            if (
+                word["texto"] in japanese
+                or word["lectura_kana"]
+                and word["lectura_kana"] in japanese
+            ) and word["id"] not in linked:
                 self.db_conn.execute(
                     "INSERT OR IGNORE INTO oracion_word (oracion_id, word_id) VALUES (?, ?)",
                     (phrase_id, word["id"]),
@@ -173,12 +246,14 @@ class PhrasesView(QWidget):
                 linked.add(word["id"])
 
     def _save_tags(self, phrase_id):
-        for name in {value.strip() for value in self.tags.text().split(",") if value.strip()}:
+        for name in {v.strip() for v in self.tags.text().split(",") if v.strip()}:
             self.db_conn.execute(
                 "INSERT OR IGNORE INTO tag (nombre, color, es_sistema) VALUES (?, '#777777', 0)",
                 (name,),
             )
-            tag_id = self.db_conn.execute("SELECT id FROM tag WHERE nombre = ?", (name,)).fetchone()[0]
+            tag_id = self.db_conn.execute(
+                "SELECT id FROM tag WHERE nombre = ?", (name,)
+            ).fetchone()[0]
             self.db_conn.execute(
                 "INSERT OR IGNORE INTO oracion_tag (oracion_id, tag_id) VALUES (?, ?)",
                 (phrase_id, tag_id),
@@ -190,5 +265,60 @@ class PhrasesView(QWidget):
         self.translation.clear()
         self.tags.clear()
         self.origin.setCurrentIndex(0)
-        self.lists.clearSelection()
         self.save_button.setText("Guardar frase")
+
+
+# ── Tarjeta de frase ───────────────────────────────────────────────────────────
+
+class _PhraseCard(QFrame):
+    def __init__(self, row, tags=None, kanjis=None, parent=None):
+        super().__init__(parent)
+        self.setProperty("class", "PhraseCard")
+        tags = tags or []
+        kanjis = kanjis or []
+
+        origin_colors = {
+            "mia": "#4385c5",
+            "tatoeba": "#4f9d69",
+            "corregida": "#c69a2b",
+        }
+        origin = row["origen"] or "mia"
+        color = origin_colors.get(origin, "#777777")
+
+        badge = QLabel(origin)
+        badge.setStyleSheet(
+            f"background-color: {color}; color: white; padding: 2px 8px; "
+            f"border-radius: 9px; font-size: 12px;"
+        )
+        badge.setFixedHeight(20)
+
+        japanese_lbl = QLabel(row["texto_ja"])
+        japanese_lbl.setProperty("class", "PhraseJapanese")
+        japanese_lbl.setWordWrap(True)
+
+        translation_lbl = QLabel(row["traduccion_es"] or "—")
+        translation_lbl.setProperty("class", "PhraseTranslation")
+        translation_lbl.setWordWrap(True)
+
+        tags_text = "  ".join(f"#{tag['nombre']}" for tag in tags)
+        tags_lbl = QLabel(tags_text or "Sin tags")
+        tags_lbl.setProperty("class", "PhraseTags")
+        tags_lbl.setWordWrap(True)
+
+        kanji_text = " · ".join(kanji["caracter"] for kanji in kanjis)
+        kanji_lbl = QLabel(f"Kanjis: {kanji_text or 'ninguno'}")
+        kanji_lbl.setProperty("class", "PhraseKanjis")
+        kanji_lbl.setWordWrap(True)
+
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.addWidget(japanese_lbl, 1)
+        top_row.addWidget(badge)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(4)
+        layout.addLayout(top_row)
+        layout.addWidget(translation_lbl)
+        layout.addWidget(tags_lbl)
+        layout.addWidget(kanji_lbl)
