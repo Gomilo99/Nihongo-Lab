@@ -45,6 +45,28 @@ def get_stylesheet(theme_name="washi"):
     QWidget {{
         color: {t['text_main']};
         font-family: "Noto Sans JP", "Segoe UI", sans-serif;
+        font-size: 16px; /* Aumento del tamaño general de la UI */
+    }}
+    
+    /* Forzar fondo y color en controles para evitar conflictos con el tema del Sistema Operativo */
+    QComboBox, QSpinBox {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        padding: 5px 10px;
+        min-height: 30px;
+    }}
+    
+    QComboBox::drop-down {{
+        border: none;
+    }}
+    
+    QComboBox QAbstractItemView {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        selection-background-color: {t['accent']};
+        selection-color: white;
     }}
     
     #Sidebar {{
@@ -57,7 +79,7 @@ def get_stylesheet(theme_name="washi"):
         border: none;
         padding: 15px;
         text-align: left;
-        font-size: 14px;
+        font-size: 16px; /* Aumentado */
         color: {t['text_main']};
         border-radius: 8px;
         margin: 4px 8px;
@@ -84,8 +106,8 @@ def get_stylesheet(theme_name="washi"):
         color: white;
         border: none;
         border-radius: 8px;
-        padding: 10px 20px;
-        font-size: 15px;
+        padding: 12px 24px;
+        font-size: 16px;
         font-weight: bold;
     }}
     
@@ -94,8 +116,9 @@ def get_stylesheet(theme_name="washi"):
     }}
     
     QLabel.Title {{
-        font-size: 24px;
+        font-size: 28px;
         font-weight: bold;
+        margin-bottom: 10px;
     }}
     
     QLabel.KanjiBig {{

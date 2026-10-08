@@ -40,18 +40,30 @@ class RandomizerView(QWidget):
         
         layout.addLayout(controls_layout)
         
-        # Grid de resultados
-        self.grid_resultados = QGridLayout()
-        self.grid_resultados.setSpacing(15)
-        layout.addLayout(self.grid_resultados)
-        layout.addStretch()
+        # Grid de resultados (FlowLayout para responsividad)
+        from app.ui.widgets.flow_layout import FlowLayout
+        
+        # En vez de GridLayout, usamos un ScrollArea interno o un widget contenedor con FlowLayout
+        self.resultados_widget = QWidget()
+        self.flow_layout = FlowLayout(self.resultados_widget)
+        
+        from PySide6.QtWidgets import QScrollArea
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(self.resultados_widget)
+        # Transparente para que no rompa el fondo
+        scroll.setStyleSheet("background: transparent;")
+        self.resultados_widget.setStyleSheet("background: transparent;")
+        
+        layout.addWidget(scroll)
         
     def sacar_palabras(self):
-        # Limpiar grid
-        for i in reversed(range(self.grid_resultados.count())): 
-            widget = self.grid_resultados.itemAt(i).widget()
-            if widget:
-                widget.setParent(None)
+        # Limpiar layout
+        while self.flow_layout.count():
+            item = self.flow_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
                 
         nivel = int(self.combo_nivel.currentText()[1])
         cantidad = self.spin_cantidad.value()
@@ -67,16 +79,10 @@ class RandomizerView(QWidget):
         
         resultados = cursor.fetchall()
         
-        row = 0
-        col = 0
         for p in resultados:
             tarjeta = WordMiniCard(p['id'], p['texto'], p['lectura_kana'], p['significado_es'] or p['significado_en'])
             tarjeta.clicked.connect(self.word_selected.emit)
-            self.grid_resultados.addWidget(tarjeta, row, col)
-            col += 1
-            if col > 3:
-                col = 0
-                row += 1
+            self.flow_layout.addWidget(tarjeta)
 
 class WordMiniCard(QFrame):
     clicked = Signal(int)
