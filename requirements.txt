@@ -1,0 +1,6 @@
+PySide6>=6.6.0
+pykakasi>=2.2.1
+SudachiPy>=0.6.8
+sudachidict-core>=20230927
+requests>=2.31.0
+tqdm>=4.66.1

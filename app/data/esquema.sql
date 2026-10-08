@@ -1,0 +1,93 @@
+-- app/data/esquema.sql
+CREATE TABLE IF NOT EXISTS word (
+    id INTEGER PRIMARY KEY, -- JMdict sequence number
+    texto TEXT NOT NULL,
+    lectura_kana TEXT,
+    romaji TEXT,
+    tipo TEXT,
+    jlpt INTEGER,
+    significado_en TEXT,
+    significado_es TEXT,
+    fuente_es TEXT,
+    usually_kana BOOLEAN,
+    nota TEXT,
+    fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS kanji (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    caracter TEXT UNIQUE NOT NULL,
+    onyomi TEXT,
+    kunyomi TEXT,
+    significado_en TEXT,
+    significado_es TEXT,
+    trazos INTEGER,
+    jlpt INTEGER,
+    grado INTEGER,
+    svg_kanjivg TEXT
+);
+
+CREATE TABLE IF NOT EXISTS word_kanji (
+    word_id INTEGER,
+    kanji_id INTEGER,
+    posicion INTEGER,
+    lectura_en_palabra TEXT,
+    PRIMARY KEY (word_id, kanji_id),
+    FOREIGN KEY (word_id) REFERENCES word(id),
+    FOREIGN KEY (kanji_id) REFERENCES kanji(id)
+);
+
+CREATE TABLE IF NOT EXISTS word_part (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id INTEGER,
+    segmento TEXT,
+    lectura TEXT,
+    es_kanji BOOLEAN,
+    orden INTEGER,
+    FOREIGN KEY (word_id) REFERENCES word(id)
+);
+
+CREATE TABLE IF NOT EXISTS lista (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    descripcion TEXT,
+    color TEXT
+);
+
+CREATE TABLE IF NOT EXISTS lista_word (
+    lista_id INTEGER,
+    word_id INTEGER,
+    PRIMARY KEY (lista_id, word_id),
+    FOREIGN KEY (lista_id) REFERENCES lista(id),
+    FOREIGN KEY (word_id) REFERENCES word(id)
+);
+
+CREATE TABLE IF NOT EXISTS oracion (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    texto_ja TEXT NOT NULL,
+    traduccion_es TEXT,
+    fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
+    origen TEXT
+);
+
+CREATE TABLE IF NOT EXISTS oracion_word (
+    oracion_id INTEGER,
+    word_id INTEGER,
+    PRIMARY KEY (oracion_id, word_id),
+    FOREIGN KEY (oracion_id) REFERENCES oracion(id),
+    FOREIGN KEY (word_id) REFERENCES word(id)
+);
+
+CREATE TABLE IF NOT EXISTS progreso (
+    word_id INTEGER PRIMARY KEY,
+    veces_vista INTEGER DEFAULT 0,
+    ultima_vez DATETIME,
+    dificultad INTEGER,
+    FOREIGN KEY (word_id) REFERENCES word(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_word_texto ON word(texto);
+CREATE INDEX IF NOT EXISTS idx_word_lectura_kana ON word(lectura_kana);
+CREATE INDEX IF NOT EXISTS idx_word_jlpt ON word(jlpt);
+CREATE INDEX IF NOT EXISTS idx_kanji_caracter ON kanji(caracter);
+CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
