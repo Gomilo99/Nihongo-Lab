@@ -1,4 +1,6 @@
 import argparse
+import csv
+import re
 import urllib.request
 import gzip
 import xml.etree.ElementTree as ET
@@ -201,10 +203,58 @@ def cargar_svg_kanjivg(conn, kanjivg_dir):
         )
 
 
+def cargar_listas_jlpt(conn, jlpt_dir):
+    """Asigna JLPT desde archivos N1.csv ... N5.txt y crea listas del sistema."""
+    if not jlpt_dir:
+        return 0
+    cursor = conn.cursor()
+    actualizadas = 0
+    for path in Path(jlpt_dir).rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".csv", ".tsv", ".txt"}:
+            continue
+        match = re.search(r"(?:^|[^0-9])n?([1-5])(?:[^0-9]|$)", path.stem, re.IGNORECASE)
+        if not match:
+            continue
+        nivel = int(match.group(1))
+        nombre_lista = f"JLPT N{nivel}"
+        lista = cursor.execute("SELECT id FROM lista WHERE nombre = ?", (nombre_lista,)).fetchone()
+        if lista:
+            lista_id = lista[0]
+        else:
+            cursor.execute(
+                "INSERT INTO lista (nombre, descripcion, color) VALUES (?, ?, ?)",
+                (nombre_lista, "Lista de vocabulario comunitaria; no oficial", "#4385c5"),
+            )
+            lista_id = cursor.lastrowid
+
+        delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+        with path.open("r", encoding="utf-8-sig", newline="") as archivo:
+            rows = csv.reader(archivo, delimiter=delimiter) if path.suffix.lower() != ".txt" else ((line,) for line in archivo)
+            for row in rows:
+                if not row:
+                    continue
+                termino = row[0].strip().lstrip("\ufeff")
+                if not termino or termino.startswith("#") or termino.lower() in {"word", "vocab", "japanese", "texto"}:
+                    continue
+                encontrados = cursor.execute(
+                    "SELECT id FROM word WHERE texto = ? OR lectura_kana = ?",
+                    (termino, termino),
+                ).fetchall()
+                for word in encontrados:
+                    cursor.execute("UPDATE word SET jlpt = ? WHERE id = ?", (nivel, word[0]))
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO lista_word (lista_id, word_id) VALUES (?, ?)",
+                        (lista_id, word[0]),
+                    )
+                    actualizadas += 1
+    return actualizadas
+
+
 def main():
     parser = argparse.ArgumentParser(description="Carga JMdict y relaciones kanji de Nihongo Lab")
     parser.add_argument("--limit", type=int, default=0, help="Limita entradas para una prueba (0 = todas)")
     parser.add_argument("--kanjivg-dir", type=Path, help="Carpeta con SVG de KanjiVG descomprimidos")
+    parser.add_argument("--jlpt-dir", type=Path, help="Carpeta con archivos N1..N5 en CSV, TSV o TXT")
     parser.add_argument("--no-download", action="store_true", help="No descarga JMdict si falta")
     args = parser.parse_args()
 
@@ -220,10 +270,11 @@ def main():
     cargar_kanjidic(conn, rutas["kanjidic2.xml.gz"])
     crear_relaciones_kanji(conn)
     cargar_svg_kanjivg(conn, args.kanjivg_dir)
+    asignadas = cargar_listas_jlpt(conn, args.jlpt_dir)
     conn.commit()
     total = conn.execute("SELECT COUNT(*) FROM word").fetchone()[0]
     relaciones = conn.execute("SELECT COUNT(*) FROM word_kanji").fetchone()[0]
-    print(f"Carga terminada: {total} palabras y {relaciones} relaciones palabra-kanji.")
+    print(f"Carga terminada: {total} palabras, {relaciones} relaciones palabra-kanji y {asignadas} asignaciones JLPT.")
     conn.close()
 
 if __name__ == "__main__":

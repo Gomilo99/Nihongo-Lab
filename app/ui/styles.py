@@ -113,6 +113,32 @@ def get_stylesheet(theme_name="washi"):
         selection-background-color: {t['accent']};
         selection-color: white;
     }}
+
+    QLineEdit, QListWidget, QTableWidget, QTableWidget QLineEdit {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        selection-background-color: {t['accent']};
+        selection-color: white;
+    }}
+
+    QTableWidget {{
+        gridline-color: {t['border']};
+        alternate-background-color: {t['bg_sidebar']};
+    }}
+
+    QHeaderView::section {{
+        background-color: {t['bg_sidebar']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        padding: 6px;
+    }}
+
+    QScrollArea, QAbstractScrollArea::viewport {{
+        background-color: {t['bg_main']};
+        color: {t['text_main']};
+    }}
     
     #Sidebar {{
         background-color: {t['bg_sidebar']};

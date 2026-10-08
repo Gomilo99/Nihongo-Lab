@@ -94,6 +94,20 @@ python scripts\cargar_datos.py `
 	--kanjivg-dir "$env:TEMP\kanjivg\kanjivg-master\kanji"
 ```
 
+## Importar vocabulario JLPT
+
+JMdict no clasifica vocabulario por JLPT. Para llenar los filtros N5-N1 necesitas descargar listas comunitarias en CSV, TSV o TXT y guardarlas en una carpeta. El nombre del archivo debe incluir el nivel, por ejemplo `N5.csv`, `jlpt_n4.txt` o `vocab_N3.tsv`; la primera columna debe contener la palabra o lectura japonesa.
+
+Carga esas listas así:
+
+```powershell
+python scripts\cargar_datos.py `
+	--jlpt-dir ".\data\jlpt" `
+	--kanjivg-dir "$env:TEMP\kanjivg\kanjivg-master\kanji"
+```
+
+El importador relaciona cada término con `word.texto` o `word.lectura_kana`, asigna `word.jlpt` y crea las listas `JLPT N5` a `JLPT N1`. Las listas del JLPT son comunitarias y no oficiales; revisa siempre su procedencia antes de incorporarlas.
+
 La carpeta debe contener archivos como `04e00.svg` o los nombres equivalentes distribuidos por KanjiVG. Si no tienes esos archivos, la aplicación seguirá mostrando los kanji y el grafo, pero el reproductor indicará `Sin SVG de KanjiVG`.
 
 ## Verificar la base
@@ -132,7 +146,8 @@ En la interfaz:
 - Al abrir una palabra, los chips de kanji llevan a `Kanji / Grafo`.
 - La ficha de kanji muestra la animación de trazos, la lista agrupada por JLPT y el grafo interactivo.
 - En el grafo, arrastra nodos, usa la rueda para ampliar y haz doble clic en una palabra para centrar el grafo en uno de sus kanji.
-- `Diccionario` permite buscar entre las palabras cargadas y `Kanji / Grafo` muestra el índice completo.
+- `Diccionario` permite buscar entre las palabras cargadas y `Kanji / Usos` muestra el índice completo.
+- `Kanji / Usos` muestra las palabras y oraciones donde aparece un kanji; el grafo visual se ha retirado de la navegación principal.
 - `Listas` mostrará las listas creadas; si está vacío, aún no se ha importado ninguna lista de usuario o JLPT.
 
 ## Desarrollo y comprobaciones

@@ -95,7 +95,7 @@ class KanjiIndexView(QWidget):
         self.list.itemDoubleClicked.connect(self._select_kanji)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
-        title = QLabel("Kanji / Grafo")
+        title = QLabel("Kanji / Usos")
         title.setProperty("class", "Title")
         layout.addWidget(title)
         layout.addWidget(self.search)

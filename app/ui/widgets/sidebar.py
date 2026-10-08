@@ -24,7 +24,7 @@ class Sidebar(QWidget):
         nav_items = [
             ("random", "Aleatorizador"),
             ("dict", "Diccionario"),
-            ("kanji", "Kanji / Grafo"),
+            ("kanji", "Kanji / Usos"),
             ("lists", "Listas"),
             ("practice", "Práctica"),
             ("settings", "Ajustes")

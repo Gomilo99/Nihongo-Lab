@@ -30,7 +30,7 @@ LEVEL_COLORS = {
 
 
 class KanjiGraphView(QWidget):
-    """Ficha de kanji y grafo navegable de las palabras relacionadas."""
+    """Ficha de kanji con palabras y oraciones donde aparece."""
 
     word_selected = Signal(int)
     back_requested = Signal()
@@ -55,7 +55,9 @@ class KanjiGraphView(QWidget):
         self._word_list = QListWidget()
         self._word_list.setToolTip("Palabras relacionadas, agrupadas por nivel JLPT")
         self._word_list.itemClicked.connect(self._word_item_clicked)
-        self._hint = QLabel("Arrastra el lienzo para explorar. Usa la rueda para hacer zoom.")
+        self._phrase_list = QListWidget()
+        self._phrase_list.setToolTip("Oraciones guardadas que contienen palabras con este kanji")
+        self._hint = QLabel("Selecciona una palabra para abrir su ficha de detalle.")
         self._back = QPushButton("Volver al aleatorizador")
         self._back.clicked.connect(self.back_requested.emit)
 
@@ -64,6 +66,8 @@ class KanjiGraphView(QWidget):
         info.addWidget(self._summary)
         info.addWidget(self._stroke_order, 1)
         info.addWidget(self._word_list, 1)
+        info.addWidget(QLabel("Oraciones"))
+        info.addWidget(self._phrase_list, 1)
         info.addStretch()
         info.addWidget(self._hint)
         info.addWidget(self._back)
@@ -71,7 +75,6 @@ class KanjiGraphView(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
         layout.addLayout(info, 1)
-        layout.addWidget(self._view, 3)
 
     def show_kanji(self, kanji_id: int) -> None:
         row = self.db_conn.execute("SELECT * FROM kanji WHERE id = ?", (kanji_id,)).fetchone()
@@ -91,7 +94,7 @@ class KanjiGraphView(QWidget):
         self._summary.setText("\n".join(details))
         self._stroke_order.set_svg(row["svg_kanjivg"], row["caracter"])
         self._populate_word_list(kanji_id)
-        self._draw_graph(row)
+        self._populate_phrase_list(kanji_id)
 
     def show_word(self, word_id: int) -> None:
         row = self.db_conn.execute(
@@ -166,6 +169,26 @@ class KanjiGraphView(QWidget):
         word_id = item.data(Qt.UserRole)
         if word_id is not None:
             self.word_selected.emit(word_id)
+
+    def _populate_phrase_list(self, kanji_id: int) -> None:
+        self._phrase_list.clear()
+        rows = self.db_conn.execute(
+            """
+            SELECT DISTINCT o.texto_ja, o.traduccion_es
+            FROM oracion o
+            JOIN oracion_word ow ON ow.oracion_id = o.id
+            JOIN word_kanji wk ON wk.word_id = ow.word_id
+            WHERE wk.kanji_id = ?
+            ORDER BY o.fecha DESC
+            LIMIT 200
+            """,
+            (kanji_id,),
+        ).fetchall()
+        for row in rows:
+            translation = f" — {row['traduccion_es']}" if row["traduccion_es"] else ""
+            self._phrase_list.addItem(f"{row['texto_ja']}{translation}")
+        if not rows:
+            self._phrase_list.addItem("No hay oraciones guardadas con este kanji.")
 
     def _word_double_clicked(self, word_id: int) -> None:
         self.show_word(word_id)
