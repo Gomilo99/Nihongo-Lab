@@ -134,6 +134,11 @@ CREATE TABLE IF NOT EXISTS word_tag (
 CREATE INDEX IF NOT EXISTS idx_word_texto ON word(texto);
 CREATE INDEX IF NOT EXISTS idx_word_lectura_kana ON word(lectura_kana);
 CREATE INDEX IF NOT EXISTS idx_word_jlpt ON word(jlpt);
+CREATE INDEX IF NOT EXISTS idx_word_tipo ON word(tipo);
+-- Index parcial: solo las filas pendientes de traducir (casi siempre muy pocas
+-- frente a las ~200k importadas), mantiene barata la consulta del traductor.
+CREATE INDEX IF NOT EXISTS idx_word_pendiente_traduccion ON word(id)
+    WHERE significado_es IS NULL OR significado_es = '';
 CREATE INDEX IF NOT EXISTS idx_kanji_caracter ON kanji(caracter);
 CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
 CREATE INDEX IF NOT EXISTS idx_historial_ultima_vez ON historial_busqueda(ultima_vez);

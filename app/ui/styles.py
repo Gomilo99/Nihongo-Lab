@@ -39,8 +39,20 @@ THEMES = {
 
 from pathlib import Path
 
+_ACTIVE_THEME = {"name": "washi"}
+
+
+def current_theme_name() -> str:
+    return _ACTIVE_THEME["name"]
+
+
+def active_palette() -> dict:
+    return THEMES.get(_ACTIVE_THEME["name"], THEMES["washi"])
+
+
 def get_stylesheet(theme_name="washi"):
     t = THEMES.get(theme_name, THEMES["washi"])
+    _ACTIVE_THEME["name"] = theme_name if theme_name in THEMES else "washi"
     assets_dir = Path(__file__).parent / "assets"
     up_arrow = (assets_dir / ("spin_up_light.svg" if theme_name == "sumi" else "spin_up_dark.svg")).as_posix()
     down_arrow = (assets_dir / ("spin_down_light.svg" if theme_name == "sumi" else "spin_down_dark.svg")).as_posix()

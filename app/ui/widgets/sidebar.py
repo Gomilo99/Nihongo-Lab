@@ -71,3 +71,8 @@ class Sidebar(QWidget):
                 btn.setChecked(True)
                 
         self.navigation_requested.emit(nav_id)
+
+    def set_active(self, nav_id):
+        """Marca `nav_id` como sección activa sin emitir navigation_requested."""
+        for id, btn in self.buttons.items():
+            btn.setChecked(id == nav_id)

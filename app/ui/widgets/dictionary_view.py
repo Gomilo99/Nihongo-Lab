@@ -1,6 +1,6 @@
 from html import escape
 
-from PySide6.QtCore import Qt, Signal, QSize
+from PySide6.QtCore import Qt, Signal, QSize, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.db import registrar_palabra_consultada
+from app.ui.widgets.cards import ROW_ROLE, WordCardDelegate
 
 
 LEVEL_COLORS = {5: "#4f9d69", 4: "#4385c5", 3: "#c69a2b", 2: "#d97732", 1: "#b94b65"}
@@ -48,7 +49,6 @@ class DictionaryView(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Escribe una palabra, romaji, kana o significado...")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self.refresh)
         self.mode.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
         self.max_chars = QSpinBox()
         self.max_chars.setRange(0, 30)
@@ -71,10 +71,17 @@ class DictionaryView(QWidget):
         self.more_button.clicked.connect(self._show_more)
         self._limit = 500
 
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(220)
+        self._debounce.timeout.connect(lambda: self.refresh(self.search.text()))
+        self.search.textChanged.connect(lambda _: self._debounce.start())
+
         self.results = QListWidget()
         self.results.setSelectionMode(QAbstractItemView.SingleSelection)
         self.results.setSpacing(6)
         self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.results.setItemDelegate(WordCardDelegate(112))
         self.results.itemClicked.connect(self._show_selected)
         self.results.itemDoubleClicked.connect(self._open_selected)
 
@@ -196,9 +203,9 @@ class DictionaryView(QWidget):
         for row in rows:
             item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
+            item.setData(ROW_ROLE, dict(row))
             item.setSizeHint(QSize(0, 112))
             self.results.addItem(item)
-            self.results.setItemWidget(item, _WordResultCard(row))
         self.result_status.setText(f"{len(rows)} resultados cargados · doble clic para abrir la ficha")
         self.more_button.setEnabled(len(rows) >= self._limit)
         if rows:
@@ -221,38 +228,6 @@ class DictionaryView(QWidget):
         word_id = item.data(Qt.UserRole)
         registrar_palabra_consultada(self.db_conn, word_id)
         self.word_selected.emit(word_id)
-
-
-class _WordResultCard(QFrame):
-    def __init__(self, row, parent=None):
-        super().__init__(parent)
-        self.setProperty("class", "DictionaryResult")
-        level = f"N{row['jlpt']}" if row["jlpt"] else "Sin nivel"
-        color = LEVEL_COLORS.get(row["jlpt"], "#777777")
-        meaning = row["significado_es"] or row["significado_en"] or "Traducción pendiente"
-
-        word = QLabel(row["texto"])
-        word.setProperty("class", "ResultWord")
-        word.setWordWrap(True)
-        word.setMinimumHeight(30)
-        reading = QLabel(f"{row['lectura_kana'] or '—'}  ·  {row['romaji'] or '—'}")
-        reading.setProperty("class", "ResultReading")
-        meaning_label = QLabel(meaning)
-        meaning_label.setProperty("class", "ResultMeaning")
-        meaning_label.setWordWrap(False)
-        badge = QLabel(level)
-        badge.setStyleSheet(f"background-color: {color}; color: white; padding: 3px 7px; border-radius: 9px;")
-
-        top = QHBoxLayout()
-        top.setContentsMargins(0, 0, 0, 0)
-        top.addWidget(word)
-        top.addStretch()
-        top.addWidget(badge)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.addLayout(top)
-        layout.addWidget(reading)
-        layout.addWidget(meaning_label)
 
 
 class _DictionaryDetail(QFrame):

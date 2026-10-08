@@ -19,8 +19,8 @@ class MainWindow(QMainWindow):
         self.db_conn = db_conn
         self.translator_service = translator_service
         self.current_theme = "washi" # Default
-        self._detail_return_widget = None
-        self._kanji_return_widget = None
+        self._history = []
+        self._current_nav_id = "random"
         
         self.setWindowTitle("Nihongo Lab")
         self.setMinimumSize(600, 400)
@@ -48,7 +48,7 @@ class MainWindow(QMainWindow):
         self.randomizer_view.word_selected.connect(self.show_word_detail)
         
         self.detail_view = DetailCardView(self.db_conn, self.translator_service)
-        self.detail_view.back_requested.connect(self._return_from_detail)
+        self.detail_view.back_requested.connect(self._go_back)
         self.detail_view.kanji_selected.connect(self.show_kanji)
         self.detail_scroll = QScrollArea()
         self.detail_scroll.setWidgetResizable(True)
@@ -57,18 +57,20 @@ class MainWindow(QMainWindow):
 
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
-        self.kanji_view.back_requested.connect(self._return_from_kanji)
+        self.kanji_view.back_requested.connect(self._go_back)
 
         self.dictionary_view = DictionaryView(self.db_conn)
         self.dictionary_view.word_selected.connect(self.show_word_detail)
         self.kanji_index_view = KanjiIndexView(self.db_conn)
         self.kanji_index_view.kanji_selected.connect(self.show_kanji)
         self.lists_view = ListsView(self.db_conn)
+        self.lists_view.word_selected.connect(self.show_word_detail)
         self.phrases_view = PhrasesView(self.db_conn)
         
         self.settings_view = self.create_settings_view()
         if self.translator_service:
             self.translator_service.progreso.connect(self._translation_progress)
+            self.translator_service.error.connect(self._translation_error)
             self.translator_service.traduccion_actualizada.connect(self.detail_view.update_translation)
         
         # Agregar vistas al stack
@@ -80,6 +82,18 @@ class MainWindow(QMainWindow):
         self.stacked_views.addWidget(self.lists_view)
         self.stacked_views.addWidget(self.phrases_view)
         self.stacked_views.addWidget(self.settings_view)
+
+        # Vistas alcanzables desde el sidebar (nav_id -> vista)
+        self._section_views = {
+            "random": self.randomizer_view,
+            "kanji": self.kanji_index_view,
+            "dict": self.dictionary_view,
+            "lists": self.lists_view,
+            "phrases": self.phrases_view,
+            "settings": self.settings_view,
+        }
+        # Secciones que deben recargarse al entrar desde el sidebar
+        self._refreshable_sections = {"kanji", "dict", "lists", "phrases"}
 
         for label in self.findChildren(QLabel):
             label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -130,6 +144,9 @@ class MainWindow(QMainWindow):
         self.translation_progress.setRange(0, max(total, 1))
         self.translation_progress.setValue(done)
         self.translation_status.setText(f"{done} de {total} traducciones completadas")
+
+    def _translation_error(self, message):
+        self.translation_status.setText(message)
         
     def apply_theme(self, theme_name):
         self.current_theme = theme_name
@@ -149,45 +166,45 @@ class MainWindow(QMainWindow):
         viewport.setPalette(viewport_palette)
         
     def navigate(self, nav_id):
-        if nav_id == "random":
-            self.stacked_views.setCurrentWidget(self.randomizer_view)
-        elif nav_id == "kanji":
-            self.kanji_index_view.refresh()
-            self.stacked_views.setCurrentWidget(self.kanji_index_view)
-        elif nav_id == "dict":
-            self.dictionary_view.refresh()
-            self.stacked_views.setCurrentWidget(self.dictionary_view)
-        elif nav_id == "lists":
-            self.lists_view.refresh()
-            self.stacked_views.setCurrentWidget(self.lists_view)
-        elif nav_id == "phrases":
-            self.phrases_view.refresh()
-            self.stacked_views.setCurrentWidget(self.phrases_view)
-        elif nav_id == "settings":
-            self.stacked_views.setCurrentWidget(self.settings_view)
-        else:
-            # Vistas no implementadas aún (Placeholder)
-            pass
+        view = self._section_views.get(nav_id)
+        if view is None:
+            # Sección sin vista propia (p. ej. "Práctica"): no cambiar de vista
+            # y devolver el sidebar a la sección realmente visible.
+            self.sidebar.set_active(self._current_nav_id)
+            return
+        if nav_id in self._refreshable_sections:
+            if nav_id == "dict":
+                # Refrescar conservando el texto de búsqueda actual
+                self.dictionary_view.refresh(self.dictionary_view.search.text())
+            else:
+                view.refresh()
+        self._current_nav_id = nav_id
+        self._history.clear()
+        self.stacked_views.setCurrentWidget(view)
 
     def show_word_detail(self, word_id):
-        current = self.stacked_views.currentWidget()
-        if current is not self.detail_view:
-            self._detail_return_widget = current
+        self._open_view(self.detail_scroll)
         registrar_palabra_consultada(self.db_conn, word_id)
         self.detail_view.show_word(word_id)
-        self.stacked_views.setCurrentWidget(self.detail_scroll)
 
     def show_kanji(self, kanji_id):
-        current = self.stacked_views.currentWidget()
-        if current is not self.kanji_view:
-            self._kanji_return_widget = current
+        self._open_view(self.kanji_view)
         self.kanji_view.show_kanji(kanji_id)
-        self.stacked_views.setCurrentWidget(self.kanji_view)
 
-    def _return_from_detail(self):
-        target = self._detail_return_widget or self.randomizer_view
+    def _open_view(self, target):
+        """Muestra `target` guardando la vista actual en el historial de vuelta."""
+        current = self.stacked_views.currentWidget()
+        if current is target:
+            return
+        if not self._history or self._history[-1] is not current:
+            self._history.append(current)
         self.stacked_views.setCurrentWidget(target)
 
-    def _return_from_kanji(self):
-        target = self._kanji_return_widget or self.randomizer_view
+    def _go_back(self):
+        """Vuelve a la vista anterior; al agotar el historial, al inicio."""
+        if self._history:
+            target = self._history.pop()
+        else:
+            target = self.randomizer_view
+            self.sidebar.set_active("random")
         self.stacked_views.setCurrentWidget(target)

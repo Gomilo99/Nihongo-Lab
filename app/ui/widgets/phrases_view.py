@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QFormLayout,
 )
 
+from app.ui.widgets.cards import ROW_ROLE, PhraseCardDelegate
+
 
 class PhrasesView(QWidget):
     """Vista de frases con búsqueda, filtros y presentación tipo flashcard."""
@@ -26,7 +28,11 @@ class PhrasesView(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar en frases japonesas o traducciones…")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self.refresh)
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(220)
+        self._debounce.timeout.connect(self.refresh)
+        self.search.textChanged.connect(lambda _: self._debounce.start())
 
         # ── Filtros ────────────────────────────────────────────────────────
         self.filter_origin = QComboBox()
@@ -87,6 +93,7 @@ class PhrasesView(QWidget):
         self.results = QListWidget()
         self.results.setSpacing(6)
         self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.results.setItemDelegate(PhraseCardDelegate())
         self.results.itemClicked.connect(self._card_clicked)
 
         # ── Layout principal ───────────────────────────────────────────────
@@ -148,33 +155,43 @@ class PhrasesView(QWidget):
         ).fetchall()
 
         self.results.clear()
-        for row in rows:
-            # Cargar tags de la frase
-            tags = self.db_conn.execute(
-                "SELECT t.nombre, t.color FROM tag t "
-                "JOIN oracion_tag ot ON ot.tag_id = t.id "
-                "WHERE ot.oracion_id = ? ORDER BY t.nombre",
-                (row["id"],),
-            ).fetchall()
-            # Cargar kanjis únicos asociados a la frase
-            kanjis = self.db_conn.execute(
-                """
-                SELECT DISTINCT k.caracter, k.id
+        ids = [row["id"] for row in rows]
+        tags_by = {}
+        kanjis_by = {}
+        if ids:
+            qmarks = ",".join("?" for _ in ids)
+            for r in self.db_conn.execute(
+                f"SELECT ot.oracion_id AS oid, t.nombre, t.color FROM tag t "
+                f"JOIN oracion_tag ot ON ot.tag_id = t.id "
+                f"WHERE ot.oracion_id IN ({qmarks}) ORDER BY t.nombre",
+                ids,
+            ):
+                tags_by.setdefault(r["oid"], []).append(
+                    {"nombre": r["nombre"], "color": r["color"]}
+                )
+            for r in self.db_conn.execute(
+                f"""
+                SELECT ow.oracion_id AS oid, k.caracter, k.id AS kid
                 FROM kanji k
                 JOIN word_kanji wk ON wk.kanji_id = k.id
                 JOIN oracion_word ow ON ow.word_id = wk.word_id
-                WHERE ow.oracion_id = ?
+                WHERE ow.oracion_id IN ({qmarks})
                 ORDER BY k.caracter
-                LIMIT 20
                 """,
-                (row["id"],),
-            ).fetchall()
+                ids,
+            ):
+                kanjis_by.setdefault(r["oid"], []).append(
+                    {"caracter": r["caracter"], "id": r["kid"]}
+                )
+
+        for row in rows:
+            data = dict(row)
+            data["tags"] = tags_by.get(row["id"], [])
+            data["kanjis"] = kanjis_by.get(row["id"], [])[:20]
             item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
-            card = _PhraseCard(row, tags=list(tags), kanjis=list(kanjis))
-            item.setSizeHint(card.sizeHint())
+            item.setData(ROW_ROLE, data)
             self.results.addItem(item)
-            self.results.setItemWidget(item, card)
 
         self.status.setText(f"{len(rows)} frases guardadas.")
 
@@ -229,21 +246,18 @@ class PhrasesView(QWidget):
         self.refresh()
 
     def _link_words(self, phrase_id, japanese):
-        words = self.db_conn.execute(
-            "SELECT id, texto, lectura_kana FROM word WHERE texto != '' ORDER BY length(texto) DESC"
-        ).fetchall()
-        linked = set()
-        for word in words:
-            if (
-                word["texto"] in japanese
-                or word["lectura_kana"]
-                and word["lectura_kana"] in japanese
-            ) and word["id"] not in linked:
-                self.db_conn.execute(
-                    "INSERT OR IGNORE INTO oracion_word (oracion_id, word_id) VALUES (?, ?)",
-                    (phrase_id, word["id"]),
-                )
-                linked.add(word["id"])
+        self.db_conn.execute(
+            """
+            INSERT OR IGNORE INTO oracion_word (oracion_id, word_id)
+            SELECT ?, id FROM word
+            WHERE texto != '' AND (
+                instr(?, texto) > 0
+                OR (lectura_kana IS NOT NULL AND lectura_kana != ''
+                    AND instr(?, lectura_kana) > 0)
+            )
+            """,
+            (phrase_id, japanese, japanese),
+        )
 
     def _save_tags(self, phrase_id):
         for name in {v.strip() for v in self.tags.text().split(",") if v.strip()}:

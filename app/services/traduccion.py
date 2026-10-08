@@ -1,9 +1,10 @@
 import queue
-import sqlite3
 import threading
 import time
 
 from PySide6.QtCore import QObject, Signal
+
+from app.data.db import get_connection
 
 
 class TraductorFondo(QObject):
@@ -38,11 +39,13 @@ class TraductorFondo(QObject):
     def activar_traduccion_masiva(self):
         self.traduccion_masiva = True
         self.iniciar()
-        conn = sqlite3.connect(self.db_path)
-        pendientes = conn.execute(
-            "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
-        ).fetchone()[0]
-        conn.close()
+        conn = get_connection()
+        try:
+            pendientes = conn.execute(
+                "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
+            ).fetchone()[0]
+        finally:
+            conn.close()
         self.progreso.emit(0, pendientes)
 
     def desactivar_traduccion_masiva(self):
@@ -53,12 +56,10 @@ class TraductorFondo(QObject):
             self.iniciar()
             self.cola_prioridad.put((word_id, texto_ingles))
 
-    def _traducir_texto(self, texto_en):
-        conn = sqlite3.connect(self.db_path)
+    def _traducir_texto(self, conn, texto_en):
         cached = conn.execute(
             "SELECT texto_es FROM traduccion_cache WHERE texto_en = ?", (texto_en,)
         ).fetchone()
-        conn.close()
         if cached:
             self._cache[texto_en] = cached[0]
             return cached[0]
@@ -103,41 +104,55 @@ class TraductorFondo(QObject):
         return True
 
     def _worker(self):
-        conn = sqlite3.connect(self.db_path)
+        conn = get_connection()
+        conn.execute("CREATE TEMP TABLE IF NOT EXISTS _fallidos(id INTEGER PRIMARY KEY)")
         completadas = 0
         total = 0
-        while self.activo:
-            try:
-                word_id, texto_ingles = self.cola_prioridad.get_nowait()
-                traduccion = self._traducir_texto(texto_ingles)
-                self._guardar(conn, word_id, traduccion, "traduccion_auto")
-                continue
-            except queue.Empty:
-                pass
+        fallos = 0
+        try:
+            while self.activo:
+                try:
+                    word_id, texto_ingles = self.cola_prioridad.get_nowait()
+                    traduccion = self._traducir_texto(conn, texto_ingles)
+                    self._guardar(conn, word_id, traduccion, "traduccion_auto")
+                    continue
+                except queue.Empty:
+                    pass
 
-            if not self.traduccion_masiva:
-                time.sleep(0.25)
-                continue
+                if not self.traduccion_masiva:
+                    time.sleep(0.25)
+                    continue
 
-            pendiente = conn.execute(
-                """
-                SELECT id, significado_en FROM word
-                WHERE (significado_es IS NULL OR significado_es = '')
-                  AND significado_en != ''
-                LIMIT 1
-                """
-            ).fetchone()
-            if not pendiente:
-                self.traduccion_masiva = False
-                continue
-            if total == 0:
-                total = conn.execute(
-                    "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
-                ).fetchone()[0]
-            traduccion = self._traducir_texto(pendiente[1])
-            if self._guardar(conn, pendiente[0], traduccion, "traduccion_auto"):
-                completadas += 1
-                self.progreso.emit(completadas, total)
-            else:
-                time.sleep(1)
-        conn.close()
+                pendiente = conn.execute(
+                    """
+                    SELECT id, significado_en FROM word
+                    WHERE (significado_es IS NULL OR significado_es = '')
+                      AND significado_en != ''
+                      AND id NOT IN (SELECT id FROM _fallidos)
+                    ORDER BY id
+                    LIMIT 1
+                    """
+                ).fetchone()
+                if not pendiente:
+                    self.traduccion_masiva = False
+                    if fallos:
+                        self.error.emit(
+                            f"Traducción masiva detenida: {fallos} palabras no se pudieron traducir."
+                        )
+                    continue
+                if total == 0:
+                    total = conn.execute(
+                        "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
+                    ).fetchone()[0]
+                traduccion = self._traducir_texto(conn, pendiente[1])
+                if self._guardar(conn, pendiente[0], traduccion, "traduccion_auto"):
+                    completadas += 1
+                    self.progreso.emit(completadas, total)
+                else:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO _fallidos(id) VALUES (?)", (pendiente[0],)
+                    )
+                    fallos += 1
+                    time.sleep(0.5)
+        finally:
+            conn.close()
