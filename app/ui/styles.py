@@ -34,8 +34,13 @@ THEMES = {
     }
 }
 
+from pathlib import Path
+
 def get_stylesheet(theme_name="washi"):
     t = THEMES.get(theme_name, THEMES["washi"])
+    assets_dir = Path(__file__).parent / "assets"
+    up_arrow = (assets_dir / ("spin_up_light.svg" if theme_name == "sumi" else "spin_up_dark.svg")).as_posix()
+    down_arrow = (assets_dir / ("spin_down_light.svg" if theme_name == "sumi" else "spin_down_dark.svg")).as_posix()
     
     return f"""
     QMainWindow {{
@@ -49,13 +54,53 @@ def get_stylesheet(theme_name="washi"):
     }}
     
     /* Forzar fondo y color en controles para evitar conflictos con el tema del Sistema Operativo */
-    QComboBox, QSpinBox {{
+    QComboBox {{
         background-color: {t['bg_card']};
         color: {t['text_main']};
         border: 1px solid {t['border']};
         border-radius: 6px;
         padding: 5px 10px;
         min-height: 30px;
+    }}
+    
+    QSpinBox {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        padding: 2px 5px;
+        min-height: 30px;
+    }}
+    
+    QSpinBox::up-button {{
+        subcontrol-origin: border;
+        subcontrol-position: top right;
+        width: 24px;
+        border-left: 1px solid {t['border']};
+        border-bottom: 1px solid {t['border']};
+        background-color: {t['bg_sidebar']};
+        border-top-right-radius: 6px;
+    }}
+    
+    QSpinBox::down-button {{
+        subcontrol-origin: border;
+        subcontrol-position: bottom right;
+        width: 24px;
+        border-left: 1px solid {t['border']};
+        background-color: {t['bg_sidebar']};
+        border-bottom-right-radius: 6px;
+    }}
+
+    QSpinBox::up-arrow {{
+        image: url({up_arrow});
+        width: 14px;
+        height: 8px;
+    }}
+
+    QSpinBox::down-arrow {{
+        image: url({down_arrow});
+        width: 14px;
+        height: 8px;
     }}
     
     QComboBox::drop-down {{

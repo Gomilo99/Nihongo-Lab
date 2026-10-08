@@ -15,7 +15,8 @@ class MainWindow(QMainWindow):
         self.current_theme = "washi" # Default
         
         self.setWindowTitle("Nihongo Lab")
-        self.setMinimumSize(1100, 700)
+        self.setMinimumSize(600, 400)
+        self.resize(1100, 700) # Tamaño inicial sugerido, pero permite achicar
         
         # Central widget and layout
         central_widget = QWidget()
