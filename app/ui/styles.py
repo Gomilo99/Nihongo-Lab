@@ -52,6 +52,34 @@ def get_stylesheet(theme_name="washi"):
         font-family: "Noto Sans JP", "Segoe UI", sans-serif;
         font-size: 16px; /* Aumento del tamaño general de la UI */
     }}
+
+    QDialog {{
+        background-color: {t['bg_main']};
+        color: {t['text_main']};
+    }}
+
+    QDialog QLabel {{
+        background-color: transparent;
+        color: {t['text_main']};
+    }}
+
+    QDialog QLineEdit, QDialog QComboBox {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+    }}
+
+    QDialog QPushButton {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        padding: 6px 16px;
+    }}
+
+    QDialog QPushButton:hover {{
+        background-color: {t['border']};
+    }}
     
     /* Forzar fondo y color en controles para evitar conflictos con el tema del Sistema Operativo */
     QComboBox {{

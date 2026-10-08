@@ -17,6 +17,8 @@ class MainWindow(QMainWindow):
         self.db_conn = db_conn
         self.translator_service = translator_service
         self.current_theme = "washi" # Default
+        self._detail_return_widget = None
+        self._kanji_return_widget = None
         
         self.setWindowTitle("Nihongo Lab")
         self.setMinimumSize(600, 400)
@@ -43,12 +45,12 @@ class MainWindow(QMainWindow):
         self.randomizer_view.word_selected.connect(self.show_word_detail)
         
         self.detail_view = DetailCardView(self.db_conn, self.translator_service)
-        self.detail_view.back_requested.connect(lambda: self.navigate("random"))
+        self.detail_view.back_requested.connect(self._return_from_detail)
         self.detail_view.kanji_selected.connect(self.show_kanji)
 
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
-        self.kanji_view.back_requested.connect(lambda: self.navigate("random"))
+        self.kanji_view.back_requested.connect(self._return_from_kanji)
 
         self.dictionary_view = DictionaryView(self.db_conn)
         self.dictionary_view.word_selected.connect(self.show_word_detail)
@@ -148,10 +150,24 @@ class MainWindow(QMainWindow):
             pass
 
     def show_word_detail(self, word_id):
+        current = self.stacked_views.currentWidget()
+        if current is not self.detail_view:
+            self._detail_return_widget = current
         registrar_palabra_consultada(self.db_conn, word_id)
         self.detail_view.show_word(word_id)
         self.stacked_views.setCurrentWidget(self.detail_view)
 
     def show_kanji(self, kanji_id):
+        current = self.stacked_views.currentWidget()
+        if current is not self.kanji_view:
+            self._kanji_return_widget = current
         self.kanji_view.show_kanji(kanji_id)
         self.stacked_views.setCurrentWidget(self.kanji_view)
+
+    def _return_from_detail(self):
+        target = self._detail_return_widget or self.randomizer_view
+        self.stacked_views.setCurrentWidget(target)
+
+    def _return_from_kanji(self):
+        target = self._kanji_return_widget or self.randomizer_view
+        self.stacked_views.setCurrentWidget(target)
