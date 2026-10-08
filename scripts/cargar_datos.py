@@ -1,47 +1,47 @@
-import os
+import argparse
 import urllib.request
 import gzip
 import xml.etree.ElementTree as ET
-import sqlite3
 from pathlib import Path
 
-def descargas_requeridas(base_dir):
+JMdict_URL = "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz"
+KANJIDIC_URL = "https://www.edrdg.org/ftp/kanjidic2.xml.gz"
+
+
+def descargas_requeridas(base_dir, no_download=False):
     data_dir = base_dir / "data" / "raw"
     data_dir.mkdir(parents=True, exist_ok=True)
 
     archivos = {
-        "JMdict_e.gz": "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
-        # Kanjidic and KanjiVG can be added here
+        "JMdict.gz": JMdict_URL,
+        "kanjidic2.xml.gz": KANJIDIC_URL,
     }
 
     rutas = {}
     for nombre, url in archivos.items():
         ruta = data_dir / nombre
         rutas[nombre] = ruta
-        if not ruta.exists():
+        if not ruta.exists() and not no_download:
             print(f"Descargando {nombre} desde {url}...")
-            # urllib.request.urlretrieve(url, ruta) # Comentado para evitar descargas pesadas en testing continuo
-            print("NOTA: Para la prueba rápida, simularemos esto si no existe.")
+            urllib.request.urlretrieve(url, ruta)
+        elif not ruta.exists():
+            raise FileNotFoundError(f"Falta {ruta}. Ejecuta sin --no-download para descargarlo.")
             
     return rutas
 
-def parse_jmdict_stream(filepath, limit=1000):
+def convertir_romaji(texto):
+    try:
+        from pykakasi import kakasi
+        return "".join(parte["hepburn"] for parte in kakasi().convert(texto))
+    except (ImportError, KeyError):
+        return ""
+
+
+def parse_jmdict_stream(filepath, limit=0):
     """Parsea el XML gigante de JMdict y devuelve un generador de diccionarios de palabras."""
     # Como es un GZ, abrimos con gzip
-    # Nota: para la prueba, si no hay archivo, devolvemos datos falsos
     if not filepath.exists():
-        yield {
-            "id": 1,
-            "texto": "食べる",
-            "lectura_kana": "たべる",
-            "romaji": "taberu",
-            "tipo": "v1",
-            "jlpt": 5,
-            "significado_en": "to eat",
-            "significado_es": "comer",
-            "usually_kana": False,
-        }
-        return
+        raise FileNotFoundError(filepath)
 
     with gzip.open(filepath, 'rt', encoding='utf-8') as f:
         context = ET.iterparse(f, events=('end',))
@@ -87,7 +87,7 @@ def parse_jmdict_stream(filepath, limit=1000):
                     "id": ent_seq,
                     "texto": texto,
                     "lectura_kana": lectura_kana,
-                    "romaji": "", # Requiere pykakasi
+                    "romaji": convertir_romaji(lectura_kana),
                     "tipo": tipo,
                     "jlpt": None, # Requiere cruzar con listas JLPT
                     "significado_en": significado_en,
@@ -101,48 +101,124 @@ import sys
 sys.path.append(str(Path(__file__).parent.parent))
 from app.data.db import init_db, get_connection
 
-def main():
-    print("Iniciando creación de esquema SQLite (Fase 1 completa)...")
-    init_db()
-    conn = get_connection()
+def insertar_palabras(conn, jmdict_path, limit=0):
     cursor = conn.cursor()
-    
-    # Check if empty
-    cursor.execute("SELECT COUNT(*) FROM word")
-    if cursor.fetchone()[0] > 0:
-        print("La base de datos ya contiene datos.")
-        return
-
-    base_dir = Path(__file__).parent.parent
-    rutas = descargas_requeridas(base_dir)
-    
-    jmdict_path = rutas.get("JMdict_e.gz", base_dir / "data" / "raw" / "JMdict_e.gz")
-    
     print("Parseando e insertando palabras desde JMdict...")
     words_data = []
-    
-    for word in parse_jmdict_stream(jmdict_path, limit=5000): # Limitado para no tardar horas en la prueba
+    for word in parse_jmdict_stream(jmdict_path, limit=limit):
         words_data.append((
             word["id"], word["texto"], word["lectura_kana"], word["romaji"],
             word["tipo"], word["jlpt"], word["significado_en"],
-            word["significado_es"], "manual", word["usually_kana"], ""
+            word["significado_es"], "jmdict", word["usually_kana"], ""
         ))
-        
         if len(words_data) >= 1000:
             cursor.executemany("""
-                INSERT OR IGNORE INTO word (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en, significado_es, fuente_es, usually_kana, nota)
+                INSERT OR IGNORE INTO word
+                (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en,
+                 significado_es, fuente_es, usually_kana, nota)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, words_data)
             words_data.clear()
-            
     if words_data:
         cursor.executemany("""
-            INSERT OR IGNORE INTO word (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en, significado_es, fuente_es, usually_kana, nota)
+            INSERT OR IGNORE INTO word
+            (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en,
+             significado_es, fuente_es, usually_kana, nota)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, words_data)
-        
+
+
+def crear_relaciones_kanji(conn):
+    cursor = conn.cursor()
+    words = cursor.execute("SELECT id, texto FROM word").fetchall()
+    kanji_ids = {}
+    for word_id, texto in words:
+        posicion = 0
+        for caracter in texto:
+            if not ("一" <= caracter <= "龯"):
+                continue
+            cursor.execute("INSERT OR IGNORE INTO kanji (caracter) VALUES (?)", (caracter,))
+            kanji_id = cursor.execute(
+                "SELECT id FROM kanji WHERE caracter = ?", (caracter,)
+            ).fetchone()[0]
+            kanji_ids[caracter] = kanji_id
+            cursor.execute("""
+                INSERT OR IGNORE INTO word_kanji
+                (word_id, kanji_id, posicion, lectura_en_palabra)
+                VALUES (?, ?, ?, NULL)
+            """, (word_id, kanji_id, posicion))
+            posicion += 1
+
+
+def cargar_kanjidic(conn, kanjidic_path):
+    cursor = conn.cursor()
+    with gzip.open(kanjidic_path, "rt", encoding="utf-8") as archivo:
+        for _, elem in ET.iterparse(archivo, events=("end",)):
+            if elem.tag != "character":
+                continue
+            literal = elem.findtext("literal")
+            info = elem.find("misc")
+            readings = elem.find("reading_meaning/rmgroup")
+            if not literal or readings is None:
+                elem.clear()
+                continue
+            onyomi = [node.text for node in readings.findall("reading[@r_type='ja_on']") if node.text]
+            kunyomi = [node.text for node in readings.findall("reading[@r_type='ja_kun']") if node.text]
+            meanings = [node.text for node in readings.findall("meaning") if node.text and not node.get("m_lang")]
+            cursor.execute("INSERT OR IGNORE INTO kanji (caracter) VALUES (?)", (literal,))
+            cursor.execute("""
+                UPDATE kanji SET onyomi = ?, kunyomi = ?, significado_en = ?,
+                    trazos = ?, jlpt = ?, grado = ?
+                WHERE caracter = ?
+            """, (
+                ", ".join(onyomi), ", ".join(kunyomi), "; ".join(meanings),
+                elem.findtext("misc/stroke_count"),
+                info.findtext("jlpt") if info is not None else None,
+                info.findtext("grade") if info is not None else None,
+                literal,
+            ))
+            elem.clear()
+
+
+def cargar_svg_kanjivg(conn, kanjivg_dir):
+    if not kanjivg_dir:
+        return
+    cursor = conn.cursor()
+    for path in Path(kanjivg_dir).glob("*.svg"):
+        try:
+            caracter = chr(int(path.stem.split("-", 1)[0], 16))
+        except ValueError:
+            continue
+        cursor.execute(
+            "UPDATE kanji SET svg_kanjivg = ? WHERE caracter = ?",
+            (path.read_text(encoding="utf-8"), caracter),
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Carga JMdict y relaciones kanji de Nihongo Lab")
+    parser.add_argument("--limit", type=int, default=0, help="Limita entradas para una prueba (0 = todas)")
+    parser.add_argument("--kanjivg-dir", type=Path, help="Carpeta con SVG de KanjiVG descomprimidos")
+    parser.add_argument("--no-download", action="store_true", help="No descarga JMdict si falta")
+    args = parser.parse_args()
+
+    print("Iniciando creación del esquema SQLite...")
+    init_db()
+    conn = get_connection()
+
+    base_dir = Path(__file__).parent.parent
+    rutas = descargas_requeridas(base_dir, no_download=args.no_download)
+    jmdict_path = rutas["JMdict.gz"]
+    
+    insertar_palabras(conn, jmdict_path, args.limit)
+    cargar_kanjidic(conn, rutas["kanjidic2.xml.gz"])
+    crear_relaciones_kanji(conn)
+    cargar_svg_kanjivg(conn, args.kanjivg_dir)
     conn.commit()
-    print("Datos insertados con éxito. Listo para traducción en segundo plano.")
+    total = conn.execute("SELECT COUNT(*) FROM word").fetchone()[0]
+    relaciones = conn.execute("SELECT COUNT(*) FROM word_kanji").fetchone()[0]
+    print(f"Carga terminada: {total} palabras y {relaciones} relaciones palabra-kanji.")
+    conn.close()
 
 if __name__ == "__main__":
     main()
