@@ -46,6 +46,13 @@ def get_stylesheet(theme_name="washi"):
     QMainWindow {{
         background-color: {t['bg_main']};
     }}
+
+    #MainContent, QStackedWidget, QScrollArea, QScrollArea > QWidget,
+    QAbstractScrollArea::viewport {{
+        background-color: {t['bg_main']};
+        color: {t['text_main']};
+        border: none;
+    }}
     
     QWidget {{
         color: {t['text_main']};
@@ -193,6 +200,16 @@ def get_stylesheet(theme_name="washi"):
         color: white;
         font-weight: bold;
     }}
+
+    #Sidebar[collapsed="true"] QPushButton {{
+        padding: 12px 4px;
+        margin: 4px 6px;
+        text-align: center;
+    }}
+
+    #Sidebar[collapsed="true"] QPushButton:checked {{
+        padding: 12px 4px;
+    }}
     
     .Card {{
         background-color: {t['bg_card']};
@@ -221,7 +238,7 @@ def get_stylesheet(theme_name="washi"):
 
     QLabel.ResultWord {{
         color: {t['text_main']};
-        font-size: 22px;
+        font-size: 30px;
         font-weight: bold;
     }}
 
@@ -296,7 +313,7 @@ def get_stylesheet(theme_name="washi"):
     
     QLabel.KanjiBig {{
         font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
-        font-size: 100px;
+        font-size: 96px;
         color: {t['text_main']};
     }}
     

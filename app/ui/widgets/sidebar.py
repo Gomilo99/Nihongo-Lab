@@ -8,16 +8,22 @@ class Sidebar(QWidget):
         super().__init__()
         self.setObjectName("Sidebar")
         self.setFixedWidth(220)
+        self._collapsed = False
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 20, 0, 20)
         layout.setSpacing(5)
+
+        self.toggle_button = QPushButton("☰")
+        self.toggle_button.setToolTip("Expandir o contraer el menú")
+        self.toggle_button.clicked.connect(self.toggle)
+        layout.addWidget(self.toggle_button)
         
         # Logo o Título
-        title = QLabel("Nihongo Lab")
-        title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("font-size: 20px; font-weight: bold; margin-bottom: 20px;")
-        layout.addWidget(title)
+        self.title = QLabel("Nihongo Lab")
+        self.title.setAlignment(Qt.AlignCenter)
+        self.title.setStyleSheet("font-size: 20px; font-weight: bold; margin-bottom: 20px;")
+        layout.addWidget(self.title)
         
         # Botones de navegación
         self.buttons = {}
@@ -36,11 +42,24 @@ class Sidebar(QWidget):
             btn.clicked.connect(lambda checked, id=nav_id: self._nav_clicked(id))
             layout.addWidget(btn)
             self.buttons[nav_id] = btn
+        self._nav_labels = {nav_id: text for nav_id, text in nav_items}
             
         layout.addSpacerItem(QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding))
         
         # Seleccionar el primero por defecto
         self._nav_clicked("random")
+
+    def toggle(self):
+        self._collapsed = not self._collapsed
+        self.setFixedWidth(72 if self._collapsed else 220)
+        self.title.setVisible(not self._collapsed)
+        compact = {"random": "A", "dict": "D", "phrases": "F", "lists": "L", "practice": "P", "settings": "⚙"}
+        for nav_id, button in self.buttons.items():
+            button.setText(compact[nav_id] if self._collapsed else self._nav_labels[nav_id])
+            button.setToolTip(self._nav_labels[nav_id])
+        self.setProperty("collapsed", self._collapsed)
+        self.style().unpolish(self)
+        self.style().polish(self)
         
     def _nav_clicked(self, nav_id):
         # Desmarcar los demás

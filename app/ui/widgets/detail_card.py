@@ -25,7 +25,8 @@ class DetailCardView(QWidget):
         # El Recuadro Grande
         self.big_box = QFrame()
         self.big_box.setProperty("class", "KanjiBox")
-        self.big_box.setMinimumHeight(340)
+        self.big_box.setMinimumHeight(380)
+        self.big_box.setMaximumHeight(460)
         big_box_layout = QVBoxLayout(self.big_box)
         big_box_layout.setContentsMargins(18, 18, 18, 18)
         
@@ -33,7 +34,7 @@ class DetailCardView(QWidget):
         self.lbl_big_text.setProperty("class", "KanjiBig")
         self.lbl_big_text.setAlignment(Qt.AlignCenter)
         self.lbl_big_text.setWordWrap(True)
-        self.lbl_big_text.setMinimumHeight(280)
+        self.lbl_big_text.setMinimumHeight(330)
         self.lbl_big_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         big_box_layout.addWidget(self.lbl_big_text)
         

@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
-                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar)
+                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea)
 from PySide6.QtCore import Qt
 
 from app.ui.styles import get_stylesheet
@@ -27,6 +27,7 @@ class MainWindow(QMainWindow):
         
         # Central widget and layout
         central_widget = QWidget()
+        central_widget.setObjectName("MainContent")
         self.setCentralWidget(central_widget)
         main_layout = QHBoxLayout(central_widget)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -48,6 +49,10 @@ class MainWindow(QMainWindow):
         self.detail_view = DetailCardView(self.db_conn, self.translator_service)
         self.detail_view.back_requested.connect(self._return_from_detail)
         self.detail_view.kanji_selected.connect(self.show_kanji)
+        self.detail_scroll = QScrollArea()
+        self.detail_scroll.setWidgetResizable(True)
+        self.detail_scroll.setFrameShape(QScrollArea.NoFrame)
+        self.detail_scroll.setWidget(self.detail_view)
 
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
@@ -67,7 +72,7 @@ class MainWindow(QMainWindow):
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
-        self.stacked_views.addWidget(self.detail_view)     # index 1
+        self.stacked_views.addWidget(self.detail_scroll)   # index 1
         self.stacked_views.addWidget(self.kanji_view)      # vista interna de kanji
         self.stacked_views.addWidget(self.kanji_index_view) # vista interna de kanji
         self.stacked_views.addWidget(self.dictionary_view)
@@ -156,7 +161,7 @@ class MainWindow(QMainWindow):
             self._detail_return_widget = current
         registrar_palabra_consultada(self.db_conn, word_id)
         self.detail_view.show_word(word_id)
-        self.stacked_views.setCurrentWidget(self.detail_view)
+        self.stacked_views.setCurrentWidget(self.detail_scroll)
 
     def show_kanji(self, kanji_id):
         current = self.stacked_views.currentWidget()
