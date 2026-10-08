@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QLineEdit,
     QPushButton,
+    QSpinBox,
     QSplitter,
     QTextBrowser,
     QVBoxLayout,
@@ -48,6 +50,26 @@ class DictionaryView(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         self.mode.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
+        self.max_chars = QSpinBox()
+        self.max_chars.setRange(0, 30)
+        self.max_chars.setSpecialValueText("Cualquiera")
+        self.max_chars.valueChanged.connect(lambda: self.refresh(self.search.text()))
+        self.jlpt_filter = QComboBox()
+        self.jlpt_filter.addItems(["Todos", "N5", "N4", "N3", "N2", "N1", "Sin nivel"])
+        self.jlpt_filter.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
+        self.type_filter = QComboBox()
+        self.type_filter.addItem("Todos")
+        types = self.db_conn.execute(
+            "SELECT DISTINCT tipo FROM word WHERE tipo IS NOT NULL AND tipo != '' ORDER BY tipo LIMIT 100"
+        ).fetchall()
+        self.type_filter.addItems([row[0] for row in types])
+        self.type_filter.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
+        self.initial_filter = QComboBox()
+        self.initial_filter.addItems(["Todas", "A", "K", "S", "T", "N", "H", "M", "Y", "R", "W"])
+        self.initial_filter.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
+        self.more_button = QPushButton("Mostrar más")
+        self.more_button.clicked.connect(self._show_more)
+        self._limit = 500
 
         self.results = QListWidget()
         self.results.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -63,12 +85,20 @@ class DictionaryView(QWidget):
         toolbar.addWidget(self.mode)
         toolbar.addWidget(self.search, 1)
 
+        filters = QFormLayout()
+        filters.addRow("Máx. caracteres", self.max_chars)
+        filters.addRow("JLPT", self.jlpt_filter)
+        filters.addRow("Tipo", self.type_filter)
+        filters.addRow("Fila", self.initial_filter)
+
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addLayout(toolbar)
+        left_layout.addLayout(filters)
         left_layout.addWidget(self.result_status)
         left_layout.addWidget(self.results, 1)
+        left_layout.addWidget(self.more_button)
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.addWidget(left)
@@ -91,44 +121,55 @@ class DictionaryView(QWidget):
     def refresh(self, text=""):
         value = text.strip()
         pattern = f"%{value}%"
+        conditions = []
+        params = []
         if value:
             if self.mode.currentText() == "Japonés":
                 kana = _a_hiragana(value)
-                rows = self.db_conn.execute(
-                    """
-                    SELECT w.id, w.texto, w.lectura_kana, w.romaji,
-                           w.significado_es, w.significado_en, w.jlpt, w.tipo
-                    FROM word w
-                    WHERE w.texto LIKE ? OR w.lectura_kana LIKE ? OR w.romaji LIKE ?
-                    ORDER BY CASE WHEN substr(w.lectura_kana, 1, 1) = substr(?, 1, 1)
-                                  THEN 0 ELSE 1 END,
-                             w.lectura_kana, w.texto LIMIT 500
-                    """,
-                    (pattern, f"%{kana}%", pattern, kana),
-                ).fetchall()
+                conditions.append("(w.texto LIKE ? OR w.lectura_kana LIKE ? OR w.romaji LIKE ?)")
+                params.extend((pattern, f"%{kana}%", pattern))
             else:
-                rows = self.db_conn.execute(
-                    """
-                    SELECT w.id, w.texto, w.lectura_kana, w.romaji,
-                           w.significado_es, w.significado_en, w.jlpt, w.tipo
-                    FROM word w
-                    WHERE w.significado_en LIKE ? OR w.significado_es LIKE ?
-                       OR w.texto LIKE ? OR w.romaji LIKE ?
-                    ORDER BY CASE WHEN w.significado_en LIKE ? THEN 0 ELSE 1 END,
-                             w.significado_en, w.texto LIMIT 500
-                    """,
-                    (pattern, pattern, pattern, pattern, pattern),
-                ).fetchall()
+                conditions.append("(w.significado_en LIKE ? OR w.significado_es LIKE ? OR w.texto LIKE ? OR w.romaji LIKE ?)")
+                params.extend((pattern, pattern, pattern, pattern))
         else:
-            rows = self.db_conn.execute(
-                """
-                SELECT w.id, w.texto, w.lectura_kana, w.romaji,
-                       w.significado_es, w.significado_en, w.jlpt, w.tipo
-                FROM word w LEFT JOIN historial_busqueda h ON h.word_id = w.id
-                ORDER BY h.ultima_vez IS NULL, h.ultima_vez DESC,
-                         w.lectura_kana, w.texto LIMIT 500
-                """
-            ).fetchall()
+            pass
+
+        if self.max_chars.value():
+            conditions.append("length(w.texto) <= ?")
+            params.append(self.max_chars.value())
+        if self.jlpt_filter.currentText().startswith("N"):
+            conditions.append("w.jlpt = ?")
+            params.append(int(self.jlpt_filter.currentText()[1]))
+        elif self.jlpt_filter.currentText() == "Sin nivel":
+            conditions.append("w.jlpt IS NULL")
+        if self.type_filter.currentText() != "Todos":
+            conditions.append("w.tipo = ?")
+            params.append(self.type_filter.currentText())
+        initial_group = {
+            "A": "あいうえお", "K": "かきくけこがぎぐげご",
+            "S": "さしすせそざじずぜぞ", "T": "たちつてとだぢづでど",
+            "N": "なにぬねの", "H": "はひふへほばびぶべぼぱぴぷぺぽ",
+            "M": "まみむめも", "Y": "やゆよ", "R": "らりるれろ",
+            "W": "わをん",
+        }.get(self.initial_filter.currentText())
+        if initial_group:
+            placeholders = ",".join("?" for _ in initial_group)
+            conditions.append(f"substr(w.lectura_kana, 1, 1) IN ({placeholders})")
+            params.extend(initial_group)
+
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        params.append(self._limit)
+        rows = self.db_conn.execute(
+            f"""
+            SELECT w.id, w.texto, w.lectura_kana, w.romaji,
+                   w.significado_es, w.significado_en, w.jlpt, w.tipo
+            FROM word w LEFT JOIN historial_busqueda h ON h.word_id = w.id
+            {where}
+            ORDER BY h.ultima_vez IS NULL, h.ultima_vez DESC,
+                     w.lectura_kana, w.texto LIMIT ?
+            """,
+            params,
+        ).fetchall()
 
         self._rows = {row["id"]: row for row in rows}
         self.results.clear()
@@ -138,12 +179,17 @@ class DictionaryView(QWidget):
             item.setSizeHint(QSize(0, 78))
             self.results.addItem(item)
             self.results.setItemWidget(item, _WordResultCard(row))
-        self.result_status.setText(f"{len(rows)} resultados · doble clic para abrir la ficha")
+        self.result_status.setText(f"{len(rows)} resultados cargados · doble clic para abrir la ficha")
+        self.more_button.setEnabled(len(rows) >= self._limit)
         if rows:
             self.results.setCurrentRow(0)
             self._show_selected(self.results.item(0))
         else:
             self.detail.clear()
+
+    def _show_more(self):
+        self._limit += 500
+        self.refresh(self.search.text())
 
     def _show_selected(self, item):
         word_id = item.data(Qt.UserRole)
@@ -193,6 +239,8 @@ class _DictionaryDetail(QFrame):
         self.setProperty("class", "DictionaryDetail")
         self.word = QLabel()
         self.word.setProperty("class", "DictionaryWord")
+        self.word.setWordWrap(True)
+        self.word.setMinimumHeight(80)
         self.word.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.reading = QLabel()
         self.reading.setProperty("class", "DictionaryReading")

@@ -242,7 +242,7 @@ def get_stylesheet(theme_name="washi"):
 
     QLabel.DictionaryWord {{
         color: {t['text_main']};
-        font-size: 48px;
+        font-size: 64px;
         font-weight: bold;
     }}
 

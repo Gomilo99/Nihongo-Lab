@@ -7,7 +7,8 @@ from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
 from app.ui.widgets.kanji_graph import KanjiGraphView
-from app.ui.widgets.catalog_views import DictionaryView, KanjiIndexView, ListsView
+from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
+from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
 from app.data.db import registrar_palabra_consultada
 
