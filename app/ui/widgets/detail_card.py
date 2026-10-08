@@ -1,7 +1,7 @@
 from html import escape
 
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QFrame, QComboBox, QLineEdit, QColorDialog)
+                               QLabel, QFrame, QComboBox, QLineEdit, QColorDialog, QListWidget)
 from PySide6.QtCore import Qt, Signal
 
 class DetailCardView(QWidget):
@@ -50,6 +50,11 @@ class DetailCardView(QWidget):
         self.lbl_significado_en = QLabel()
         self.lbl_significado_en.setStyleSheet("font-size: 14px; font-style: italic;")
         dp_layout.addWidget(self.lbl_significado_en)
+
+        self.phrases_list = QListWidget()
+        self.phrases_list.setToolTip("Frases guardadas que contienen esta palabra")
+        dp_layout.addWidget(QLabel("Frases donde aparece"))
+        dp_layout.addWidget(self.phrases_list)
 
         self.lbl_tags = QLabel()
         self.lbl_tags.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -128,6 +133,7 @@ class DetailCardView(QWidget):
             
         self.lbl_significado_en.setText(word['significado_en'])
         self._load_tags(word_id)
+        self._load_phrases(word_id)
 
         for label in (self.lbl_big_text, self.lbl_lectura, self.lbl_significado_es, self.lbl_significado_en):
             label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -135,6 +141,22 @@ class DetailCardView(QWidget):
     def update_translation(self, word_id, translation):
         if getattr(self, "_word_id", None) == word_id:
             self.lbl_significado_es.setText(translation)
+
+    def _load_phrases(self, word_id):
+        self.phrases_list.clear()
+        rows = self.db_conn.execute(
+            """
+            SELECT o.texto_ja, o.traduccion_es, o.fecha
+            FROM oracion o JOIN oracion_word ow ON ow.oracion_id = o.id
+            WHERE ow.word_id = ? ORDER BY o.fecha DESC LIMIT 100
+            """,
+            (word_id,),
+        ).fetchall()
+        for row in rows:
+            translation = f" — {row['traduccion_es']}" if row["traduccion_es"] else ""
+            self.phrases_list.addItem(f"{row['texto_ja']}{translation}")
+        if not rows:
+            self.phrases_list.addItem("Todavía no aparece en ninguna frase guardada.")
 
     def _load_lists(self):
         self.lista_combo.clear()

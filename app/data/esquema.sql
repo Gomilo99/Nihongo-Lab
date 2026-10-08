@@ -78,6 +78,14 @@ CREATE TABLE IF NOT EXISTS oracion_word (
     FOREIGN KEY (word_id) REFERENCES word(id)
 );
 
+CREATE TABLE IF NOT EXISTS oracion_lista (
+    oracion_id INTEGER,
+    lista_id INTEGER,
+    PRIMARY KEY (oracion_id, lista_id),
+    FOREIGN KEY (oracion_id) REFERENCES oracion(id),
+    FOREIGN KEY (lista_id) REFERENCES lista(id)
+);
+
 CREATE TABLE IF NOT EXISTS oracion_tag (
     oracion_id INTEGER,
     tag_id INTEGER,
@@ -86,12 +94,11 @@ CREATE TABLE IF NOT EXISTS oracion_tag (
     FOREIGN KEY (tag_id) REFERENCES tag(id)
 );
 
-CREATE TABLE IF NOT EXISTS lista_oracion (
-    lista_id INTEGER,
-    oracion_id INTEGER,
-    PRIMARY KEY (lista_id, oracion_id),
-    FOREIGN KEY (lista_id) REFERENCES lista(id),
-    FOREIGN KEY (oracion_id) REFERENCES oracion(id)
+CREATE TABLE IF NOT EXISTS traduccion_cache (
+    texto_en TEXT PRIMARY KEY,
+    texto_es TEXT NOT NULL,
+    fuente TEXT NOT NULL,
+    fecha DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS progreso (
@@ -132,5 +139,5 @@ CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
 CREATE INDEX IF NOT EXISTS idx_historial_ultima_vez ON historial_busqueda(ultima_vez);
 CREATE INDEX IF NOT EXISTS idx_word_tag_tag_id ON word_tag(tag_id);
 CREATE INDEX IF NOT EXISTS idx_oracion_word_word_id ON oracion_word(word_id);
+CREATE INDEX IF NOT EXISTS idx_oracion_lista_lista_id ON oracion_lista(lista_id);
 CREATE INDEX IF NOT EXISTS idx_oracion_tag_tag_id ON oracion_tag(tag_id);
-CREATE INDEX IF NOT EXISTS idx_lista_oracion_oracion_id ON lista_oracion(oracion_id);

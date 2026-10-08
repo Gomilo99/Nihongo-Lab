@@ -76,24 +76,6 @@ Para probar que el script usa exclusivamente archivos locales:
 python scripts\cargar_datos.py --no-download
 ```
 
-## SVG de KanjiVG para el orden de trazos
-
-La animación de trazos funciona cuando `kanji.svg_kanjivg` contiene los SVG de KanjiVG. Descarga el repositorio oficial y descomprímelo así:
-
-```powershell
-Invoke-WebRequest `
-	-Uri "https://github.com/KanjiVG/kanjivg/archive/refs/heads/master.zip" `
-	-OutFile "$env:TEMP\kanjivg.zip"
-Expand-Archive "$env:TEMP\kanjivg.zip" -DestinationPath "$env:TEMP\kanjivg" -Force
-```
-
-Después carga los SVG junto con las palabras:
-
-```powershell
-python scripts\cargar_datos.py `
-	--kanjivg-dir "$env:TEMP\kanjivg\kanjivg-master\kanji"
-```
-
 ## Importar vocabulario JLPT
 
 JMdict no clasifica vocabulario por JLPT. Para llenar los filtros N5-N1 necesitas descargar listas comunitarias en CSV, TSV o TXT y guardarlas en una carpeta. El nombre del archivo debe incluir el nivel, por ejemplo `N5.csv`, `jlpt_n4.txt` o `vocab_N3.tsv`; la primera columna debe contener la palabra o lectura japonesa.
@@ -107,8 +89,6 @@ python scripts\cargar_datos.py `
 ```
 
 El importador relaciona cada término con `word.texto` o `word.lectura_kana`, asigna `word.jlpt` y crea las listas `JLPT N5` a `JLPT N1`. Las listas del JLPT son comunitarias y no oficiales; revisa siempre su procedencia antes de incorporarlas.
-
-La carpeta debe contener archivos como `04e00.svg` o los nombres equivalentes distribuidos por KanjiVG. Si no tienes esos archivos, la aplicación seguirá mostrando los kanji y el grafo, pero el reproductor indicará `Sin SVG de KanjiVG`.
 
 ## Verificar la base
 
@@ -138,16 +118,17 @@ También puedes ejecutar directamente:
 python app\main.py
 ```
 
+La traducción de respaldo intenta usar Argos Translate de forma local cuando hay un modelo inglés→español instalado; si no está disponible, usa `deep-translator` y guarda igualmente el resultado en la caché local. La interfaz de ajustes puede activar la traducción masiva de las glosas pendientes.
+
 En la interfaz:
 
 - `Aleatorizador` muestra palabras cargadas.
 - El nivel `Todos` muestra las entradas de JMdict aunque todavía no tengan nivel JLPT.
 - Los niveles `N5` a `N1` solo muestran palabras que tengan ese valor en `word.jlpt`; JMdict no proporciona niveles JLPT de vocabulario por sí mismo.
-- Al abrir una palabra, los chips de kanji llevan a `Kanji / Grafo`.
-- La ficha de kanji muestra la animación de trazos, la lista agrupada por JLPT y el grafo interactivo.
-- En el grafo, arrastra nodos, usa la rueda para ampliar y haz doble clic en una palabra para centrar el grafo en uno de sus kanji.
+- Al abrir una palabra, los chips de kanji llevan a su ficha y a la lista de palabras relacionadas.
+- `Frases` permite guardar frases japonesas con traducción, tags y listas, y consultarlas desde cada palabra.
 - `Diccionario` permite buscar entre las palabras cargadas y `Kanji / Usos` muestra el índice completo.
-- `Kanji / Usos` muestra las palabras y oraciones donde aparece un kanji; el grafo visual se ha retirado de la navegación principal.
+- `Kanji / Usos` muestra las palabras relacionadas con un kanji.
 - `Listas` mostrará las listas creadas; si está vacío, aún no se ha importado ninguna lista de usuario o JLPT.
 
 ## Desarrollo y comprobaciones
@@ -172,7 +153,7 @@ Actualmente el cargador integra:
 - KANJIDIC2: lecturas onyomi/kunyomi, significados en inglés, trazos, grado y nivel JLPT cuando están disponibles.
 - `pykakasi`: romaji derivado de la lectura kana.
 - Kanji presentes en las palabras y tabla `word_kanji`.
-- SVG locales de KanjiVG mediante `--kanjivg-dir`.
+- Frases propias con tags, listas y relaciones palabra-frase.
 
 Todavía no se importan automáticamente las listas comunitarias de vocabulario JLPT. Por eso el campo `jlpt` de las palabras puede quedar vacío aunque el kanji tenga nivel en KANJIDIC2; la aplicación no inventa esos valores. Las listas JLPT tampoco deben tratarse como oficiales, porque el JLPT no publica listas oficiales de vocabulario.
 

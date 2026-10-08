@@ -5,4 +5,5 @@ SudachiPy>=0.6.8
 sudachidict-core>=20230927
 requests>=2.31.0
 deep-translator>=1.11.4
+argostranslate>=1.9.6
 tqdm>=4.66.1

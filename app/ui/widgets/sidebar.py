@@ -24,8 +24,9 @@ class Sidebar(QWidget):
         nav_items = [
             ("random", "Aleatorizador"),
             ("dict", "Diccionario"),
-            ("lists", "Listas"),
             ("phrases", "Frases"),
+            ("lists", "Listas"),
+            ("practice", "Práctica"),
             ("settings", "Ajustes")
         ]
         

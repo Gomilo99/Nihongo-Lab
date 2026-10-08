@@ -4,6 +4,9 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QColorDialog,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -50,6 +53,17 @@ class DictionaryView(QWidget):
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.table.cellDoubleClicked.connect(self._select_word)
+        actions = QHBoxLayout()
+        self.add_button = QPushButton("Añadir palabra")
+        self.add_button.clicked.connect(lambda: self._edit_word())
+        self.edit_button = QPushButton("Editar seleccionada")
+        self.edit_button.clicked.connect(self._edit_selected)
+        self.delete_button = QPushButton("Eliminar seleccionada")
+        self.delete_button.clicked.connect(self._delete_selected)
+        actions.addWidget(self.add_button)
+        actions.addWidget(self.edit_button)
+        actions.addWidget(self.delete_button)
+        actions.addStretch()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
@@ -58,6 +72,7 @@ class DictionaryView(QWidget):
         layout.addWidget(title)
         layout.addWidget(self.mode)
         layout.addWidget(self.search)
+        layout.addLayout(actions)
         layout.addWidget(self.status)
         layout.addWidget(self.table, 1)
         self.refresh()
@@ -129,6 +144,75 @@ class DictionaryView(QWidget):
     def _record_first_result(self):
         if self.table.rowCount():
             self._select_word(0, 0)
+
+    def _selected_word_id(self):
+        row = self.table.currentRow()
+        item = self.table.item(row, 0) if row >= 0 else None
+        return item.data(Qt.UserRole) if item else None
+
+    def _edit_selected(self):
+        word_id = self._selected_word_id()
+        if word_id is not None:
+            self._edit_word(word_id)
+
+    def _edit_word(self, word_id=None):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Editar palabra" if word_id else "Añadir palabra")
+        form = QFormLayout(dialog)
+        fields = {}
+        for name, label in (("texto", "Palabra"), ("lectura_kana", "Lectura kana"),
+                            ("romaji", "Romaji"), ("tipo", "Tipo"),
+                            ("significado_en", "Significado inglés"), ("significado_es", "Significado español"),
+                            ("nota", "Nota")):
+            fields[name] = QLineEdit()
+            form.addRow(label, fields[name])
+        if word_id:
+            row = self.db_conn.execute("SELECT * FROM word WHERE id = ?", (word_id,)).fetchone()
+            if row:
+                for name in fields:
+                    fields[name].setText(row[name] or "")
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.Accepted or not fields["texto"].text().strip():
+            return
+        values = {name: field.text().strip() for name, field in fields.items()}
+        if word_id:
+            self.db_conn.execute(
+                "UPDATE word SET texto = ?, lectura_kana = ?, romaji = ?, tipo = ?, significado_en = ?, significado_es = ?, fuente_es = ?, nota = ? WHERE id = ?",
+                (values["texto"], values["lectura_kana"], values["romaji"], values["tipo"], values["significado_en"], values["significado_es"], "manual" if values["significado_es"] else "jmdict", values["nota"], word_id),
+            )
+            self.db_conn.execute("DELETE FROM word_kanji WHERE word_id = ?", (word_id,))
+        else:
+            cursor = self.db_conn.execute(
+                "INSERT INTO word (texto, lectura_kana, romaji, tipo, significado_en, significado_es, fuente_es, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (values["texto"], values["lectura_kana"], values["romaji"], values["tipo"], values["significado_en"], values["significado_es"], "manual" if values["significado_es"] else "jmdict", values["nota"]),
+            )
+            word_id = cursor.lastrowid
+        for position, character in enumerate(values["texto"]):
+            if not ("一" <= character <= "龯"):
+                continue
+            self.db_conn.execute("INSERT OR IGNORE INTO kanji (caracter) VALUES (?)", (character,))
+            kanji_id = self.db_conn.execute("SELECT id FROM kanji WHERE caracter = ?", (character,)).fetchone()[0]
+            self.db_conn.execute(
+                "INSERT OR IGNORE INTO word_kanji (word_id, kanji_id, posicion) VALUES (?, ?, ?)",
+                (word_id, kanji_id, position),
+            )
+        self.db_conn.commit()
+        self.refresh(self.search.text())
+
+    def _delete_selected(self):
+        word_id = self._selected_word_id()
+        if word_id is None:
+            return
+        self.db_conn.execute("DELETE FROM word_kanji WHERE word_id = ?", (word_id,))
+        self.db_conn.execute("DELETE FROM lista_word WHERE word_id = ?", (word_id,))
+        self.db_conn.execute("DELETE FROM word_tag WHERE word_id = ?", (word_id,))
+        self.db_conn.execute("DELETE FROM oracion_word WHERE word_id = ?", (word_id,))
+        self.db_conn.execute("DELETE FROM word WHERE id = ?", (word_id,))
+        self.db_conn.commit()
+        self.refresh(self.search.text())
 
 
 class KanjiIndexView(QWidget):
