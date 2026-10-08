@@ -2,6 +2,7 @@ THEMES = {
     "washi": {
         "bg_main": "#FDFBF7",         # Crema / washi
         "bg_card": "#FFFFFF",
+        "bg_vocab": "#F3EBDD",
         "bg_sidebar": "#F3EFE6",
         "text_main": "#2B2B2B",       # Tinta sumi
         "text_secondary": "#5C5C5C",
@@ -13,6 +14,7 @@ THEMES = {
     "sumi": {
         "bg_main": "#1E1E1E",         # Grafito
         "bg_card": "#2A2A2A",
+        "bg_vocab": "#252525",
         "bg_sidebar": "#171717",
         "text_main": "#F4F1EB",       # Marfil
         "text_secondary": "#A0A0A0",
@@ -24,6 +26,7 @@ THEMES = {
     "sakura": {
         "bg_main": "#FFF5F7",         # Beige rosado claro
         "bg_card": "#FFFFFF",
+        "bg_vocab": "#FFF0F3",
         "bg_sidebar": "#FCE4EC",      # Rosado muy tenue
         "text_main": "#5D4037",       # Marroncito
         "text_secondary": "#8D6E63",
@@ -174,6 +177,18 @@ def get_stylesheet(theme_name="washi"):
         background-color: {t['bg_main']};
         color: {t['text_main']};
     }}
+
+    QPushButton {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        padding: 7px 12px;
+    }}
+
+    QPushButton:hover {{
+        background-color: {t['bg_sidebar']};
+    }}
     
     #Sidebar {{
         background-color: {t['bg_sidebar']};
@@ -222,7 +237,7 @@ def get_stylesheet(theme_name="washi"):
     }}
 
     QFrame.DictionaryResult {{
-        background-color: {t['bg_card']};
+        background-color: {t['bg_vocab']};
         border: 1px solid {t['border']};
         border-radius: 8px;
     }}
@@ -238,8 +253,9 @@ def get_stylesheet(theme_name="washi"):
 
     QLabel.ResultWord {{
         color: {t['text_main']};
-        font-size: 30px;
+        font-size: 22px;
         font-weight: bold;
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
     }}
 
     QLabel.ResultReading {{
@@ -252,20 +268,21 @@ def get_stylesheet(theme_name="washi"):
     }}
 
     QFrame.DictionaryDetail {{
-        background-color: {t['bg_card']};
+        background-color: {t['bg_vocab']};
         border: 1px solid {t['border']};
         border-radius: 12px;
     }}
 
     QLabel.DictionaryWord {{
         color: {t['text_main']};
-        font-size: 64px;
+        font-size: 42px;
         font-weight: bold;
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
     }}
 
     QLabel.DictionaryReading {{
         color: {t['text_secondary']};
-        font-size: 20px;
+        font-size: 16px;
     }}
 
     QTextBrowser {{
@@ -316,11 +333,117 @@ def get_stylesheet(theme_name="washi"):
         font-size: 96px;
         color: {t['text_main']};
     }}
+
+    QLabel.DetailWord {{
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
+        font-size: 40px;
+        font-weight: bold;
+        color: {t['text_main']};
+    }}
+
+    QLabel.DetailReadingBox {{
+        color: {t['text_secondary']};
+        font-size: 15px;
+    }}
+
+    QLabel.KanjiGraphTitle {{
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
+        font-size: 112px;
+        font-weight: bold;
+        color: {t['text_main']};
+    }}
     
     /* Grid de caligrafía (Genko Yoshi) */
     .KanjiBox {{
-        background-color: {t['bg_card']};
+        background-color: {t['bg_vocab']};
         border: 2px solid {t['border']};
         border-radius: 8px;
+    }}
+
+    /* ── Tarjetas de Frases ───────────────────────────────────────────────── */
+
+    QFrame.PhraseCard {{
+        background-color: {t['bg_vocab']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+    }}
+
+    QFrame.PhraseCard:hover {{
+        border: 1px solid {t['accent']};
+    }}
+
+    QListWidget::item:selected QFrame.PhraseCard {{
+        border: 2px solid {t['accent']};
+    }}
+
+    QLabel.PhraseJapanese {{
+        font-size: 20px;
+        font-family: "Klee One", "Noto Serif JP", serif;
+        color: {t['text_main']};
+    }}
+
+    QLabel.PhraseTranslation {{
+        font-size: 14px;
+        color: {t['text_secondary']};
+    }}
+
+    QLabel.PhraseTags, QLabel.PhraseKanjis {{
+        font-size: 12px;
+        color: {t['text_secondary']};
+    }}
+
+    /* ── Tarjetas de Kanji ───────────────────────────────────────────────── */
+
+    QFrame.KanjiCard {{
+        background-color: {t['bg_vocab']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+    }}
+
+    QFrame.KanjiCard:hover {{
+        border: 1px solid {t['accent']};
+    }}
+
+    QListWidget::item:selected QFrame.KanjiCard {{
+        border: 2px solid {t['accent']};
+    }}
+
+    QLabel.KanjiCardChar {{
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
+        font-size: 48px;
+        font-weight: bold;
+        color: {t['text_main']};
+    }}
+
+    QLabel.KanjiCardReading {{
+        font-size: 14px;
+        color: {t['text_secondary']};
+    }}
+
+    QLabel.KanjiCardMeaning {{
+        font-size: 15px;
+        color: {t['text_main']};
+    }}
+
+    /* ── Tarjetas de Listas ──────────────────────────────────────────────── */
+
+    QFrame.ListCard {{
+        background-color: {t['bg_vocab']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+    }}
+
+    QFrame.ListCard:hover {{
+        border: 1px solid {t['accent']};
+    }}
+
+    QListWidget::item:selected QFrame.ListCard {{
+        border: 2px solid {t['accent']};
+    }}
+
+    QLabel.ListCardName {{
+        font-size: 15px;
+        font-weight: bold;
+        color: {t['text_main']};
     }}
     """
