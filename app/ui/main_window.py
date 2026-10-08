@@ -1,5 +1,5 @@
-from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget, 
-                               QVBoxLayout, QLabel, QComboBox)
+from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
+                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar)
 from PySide6.QtCore import Qt
 
 from app.ui.styles import get_stylesheet
@@ -8,6 +8,7 @@ from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
 from app.ui.widgets.kanji_graph import KanjiGraphView
 from app.ui.widgets.catalog_views import DictionaryView, KanjiIndexView, ListsView
+from app.data.db import registrar_palabra_consultada
 
 class MainWindow(QMainWindow):
     def __init__(self, db_conn, translator_service):
@@ -55,6 +56,9 @@ class MainWindow(QMainWindow):
         self.lists_view = ListsView(self.db_conn)
         
         self.settings_view = self.create_settings_view()
+        if self.translator_service:
+            self.translator_service.progreso.connect(self._translation_progress)
+            self.translator_service.traduccion_actualizada.connect(self.detail_view.update_translation)
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
@@ -64,6 +68,9 @@ class MainWindow(QMainWindow):
         self.stacked_views.addWidget(self.dictionary_view) # index 4
         self.stacked_views.addWidget(self.lists_view)      # index 5
         self.stacked_views.addWidget(self.settings_view)   # index 6
+
+        for label in self.findChildren(QLabel):
+            label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         
         self.apply_theme(self.current_theme)
         
@@ -81,9 +88,36 @@ class MainWindow(QMainWindow):
         self.combo_theme.addItems(["washi", "sumi", "sakura"])
         self.combo_theme.currentTextChanged.connect(self.apply_theme)
         layout.addWidget(self.combo_theme)
+
+        layout.addWidget(QLabel("Traducción automática inglés → español:"))
+        self.translation_check = QCheckBox("Activar traducción masiva en segundo plano")
+        self.translation_check.toggled.connect(self._toggle_translation)
+        layout.addWidget(self.translation_check)
+        self.translation_progress = QProgressBar()
+        self.translation_progress.setRange(0, 1)
+        self.translation_progress.setValue(0)
+        layout.addWidget(self.translation_progress)
+        self.translation_status = QLabel("Desactivada")
+        layout.addWidget(self.translation_status)
         
         layout.addStretch()
         return w
+
+    def _toggle_translation(self, enabled):
+        if not self.translator_service:
+            self.translation_status.setText("Servicio no disponible")
+            return
+        if enabled:
+            self.translation_status.setText("Preparando traducciones...")
+            self.translator_service.activar_traduccion_masiva()
+        else:
+            self.translator_service.desactivar_traduccion_masiva()
+            self.translation_status.setText("Pausada")
+
+    def _translation_progress(self, done, total):
+        self.translation_progress.setRange(0, max(total, 1))
+        self.translation_progress.setValue(done)
+        self.translation_status.setText(f"{done} de {total} traducciones completadas")
         
     def apply_theme(self, theme_name):
         self.current_theme = theme_name
@@ -108,6 +142,7 @@ class MainWindow(QMainWindow):
             pass
 
     def show_word_detail(self, word_id):
+        registrar_palabra_consultada(self.db_conn, word_id)
         self.detail_view.show_word(word_id)
         self.stacked_views.setCurrentWidget(self.detail_view)
 

@@ -226,6 +226,8 @@ def cargar_listas_jlpt(conn, jlpt_dir):
                 (nombre_lista, "Lista de vocabulario comunitaria; no oficial", "#4385c5"),
             )
             lista_id = cursor.lastrowid
+        tag = cursor.execute("SELECT id FROM tag WHERE nombre = ?", (nombre_lista,)).fetchone()
+        tag_id = tag[0] if tag else None
 
         delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
         with path.open("r", encoding="utf-8-sig", newline="") as archivo:
@@ -246,6 +248,11 @@ def cargar_listas_jlpt(conn, jlpt_dir):
                         "INSERT OR IGNORE INTO lista_word (lista_id, word_id) VALUES (?, ?)",
                         (lista_id, word[0]),
                     )
+                    if tag_id:
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO word_tag (word_id, tag_id) VALUES (?, ?)",
+                            (word[0], tag_id),
+                        )
                     actualizadas += 1
     return actualizadas
 

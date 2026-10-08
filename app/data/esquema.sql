@@ -86,8 +86,32 @@ CREATE TABLE IF NOT EXISTS progreso (
     FOREIGN KEY (word_id) REFERENCES word(id)
 );
 
+CREATE TABLE IF NOT EXISTS historial_busqueda (
+    word_id INTEGER PRIMARY KEY,
+    ultima_vez DATETIME DEFAULT CURRENT_TIMESTAMP,
+    veces INTEGER DEFAULT 1,
+    FOREIGN KEY (word_id) REFERENCES word(id)
+);
+
+CREATE TABLE IF NOT EXISTS tag (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT UNIQUE NOT NULL,
+    color TEXT NOT NULL DEFAULT '#777777',
+    es_sistema BOOLEAN DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS word_tag (
+    word_id INTEGER,
+    tag_id INTEGER,
+    PRIMARY KEY (word_id, tag_id),
+    FOREIGN KEY (word_id) REFERENCES word(id),
+    FOREIGN KEY (tag_id) REFERENCES tag(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_word_texto ON word(texto);
 CREATE INDEX IF NOT EXISTS idx_word_lectura_kana ON word(lectura_kana);
 CREATE INDEX IF NOT EXISTS idx_word_jlpt ON word(jlpt);
 CREATE INDEX IF NOT EXISTS idx_kanji_caracter ON kanji(caracter);
 CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
+CREATE INDEX IF NOT EXISTS idx_historial_ultima_vez ON historial_busqueda(ultima_vez);
+CREATE INDEX IF NOT EXISTS idx_word_tag_tag_id ON word_tag(tag_id);

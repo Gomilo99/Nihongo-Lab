@@ -14,10 +14,10 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QComboBox,
     QVBoxLayout,
     QWidget,
 )
-from app.ui.widgets.stroke_order import StrokeOrderWidget
 
 
 LEVEL_COLORS = {
@@ -50,8 +50,9 @@ class KanjiGraphView(QWidget):
         self._title.setProperty("class", "Title")
         self._summary = QLabel()
         self._summary.setWordWrap(True)
-        self._stroke_order = StrokeOrderWidget()
-        self._stroke_order.setMinimumSize(260, 300)
+        self._level_filter = QComboBox()
+        self._level_filter.addItems(["Todos", "N5", "N4", "N3", "N2", "N1", "Sin nivel"])
+        self._level_filter.currentTextChanged.connect(lambda: self._populate_word_list(self._kanji_id))
         self._word_list = QListWidget()
         self._word_list.setToolTip("Palabras relacionadas, agrupadas por nivel JLPT")
         self._word_list.itemClicked.connect(self._word_item_clicked)
@@ -64,7 +65,8 @@ class KanjiGraphView(QWidget):
         info = QVBoxLayout()
         info.addWidget(self._title)
         info.addWidget(self._summary)
-        info.addWidget(self._stroke_order, 1)
+        info.addWidget(QLabel("Nivel JLPT"))
+        info.addWidget(self._level_filter)
         info.addWidget(self._word_list, 1)
         info.addWidget(QLabel("Oraciones"))
         info.addWidget(self._phrase_list, 1)
@@ -92,7 +94,6 @@ class KanjiGraphView(QWidget):
             f"Trazos: {row['trazos'] or '—'}   JLPT: {('N' + str(row['jlpt'])) if row['jlpt'] else '—'}",
         ]
         self._summary.setText("\n".join(details))
-        self._stroke_order.set_svg(row["svg_kanjivg"], row["caracter"])
         self._populate_word_list(kanji_id)
         self._populate_phrase_list(kanji_id)
 
@@ -142,26 +143,34 @@ class KanjiGraphView(QWidget):
         self._scene.setSceneRect(-radius - 130, -radius - 130, 2 * radius + 260, 2 * radius + 260)
         self._view.fitInView(self._scene.sceneRect(), Qt.KeepAspectRatio)
 
-    def _populate_word_list(self, kanji_id: int) -> None:
+    def _populate_word_list(self, kanji_id: int | None) -> None:
+        if kanji_id is None:
+            return
         self._word_list.clear()
+        selected = self._level_filter.currentText()
+        params = [kanji_id]
+        level_clause = ""
+        if selected.startswith("N"):
+            level_clause = " AND w.jlpt = ?"
+            params.append(int(selected[1]))
+        elif selected == "Sin nivel":
+            level_clause = " AND w.jlpt IS NULL"
         rows = self.db_conn.execute(
-            """
-            SELECT w.id, w.texto, w.jlpt
+            f"""
+            SELECT w.id, w.texto, w.lectura_kana, w.significado_es,
+                   w.significado_en, w.jlpt
             FROM word w JOIN word_kanji wk ON wk.word_id = w.id
-            WHERE wk.kanji_id = ?
-            ORDER BY CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END, w.texto
+            WHERE wk.kanji_id = ?{level_clause}
+            ORDER BY CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END, w.lectura_kana, w.texto
             """,
-            (kanji_id,),
+            params,
         ).fetchall()
-        current_level = object()
         for word in rows:
-            level = word["jlpt"]
-            if level != current_level:
-                current_level = level
-                heading = QListWidgetItem(f"N{level}" if level else "Sin nivel JLPT")
-                heading.setFlags(Qt.NoItemFlags)
-                self._word_list.addItem(heading)
-            item = QListWidgetItem(f"  {word['texto']}")
+            level = f"N{word['jlpt']}" if word["jlpt"] else "Sin nivel"
+            meaning = word["significado_es"] or word["significado_en"] or "Traducción pendiente"
+            item = QListWidgetItem(
+                f"{word['texto']}   |   {word['lectura_kana'] or '—'}   |   {meaning}   |   {level}"
+            )
             item.setData(Qt.UserRole, word["id"])
             self._word_list.addItem(item)
 

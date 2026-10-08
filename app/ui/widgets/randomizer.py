@@ -122,6 +122,9 @@ class WordMiniCard(QFrame):
         lbl_sig = QLabel(significado)
         lbl_sig.setAlignment(Qt.AlignCenter)
         lbl_sig.setWordWrap(True)
+
+        for label in (lbl_texto, lbl_lectura, lbl_sig):
+            label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         
         layout.addWidget(lbl_texto)
         layout.addWidget(lbl_lectura)

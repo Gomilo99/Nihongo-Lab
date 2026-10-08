@@ -1,18 +1,25 @@
+import queue
+import sqlite3
 import threading
 import time
-import sqlite3
-import queue
-from app.data.db import get_connection
 
-class TraductorFondo:
+from PySide6.QtCore import QObject, Signal
+
+
+class TraductorFondo(QObject):
+    """Traduce glosas inglesas a español sin bloquear la interfaz."""
+
+    progreso = Signal(int, int)
+    traduccion_actualizada = Signal(int, str)
+    error = Signal(str)
+
     def __init__(self, db_path):
+        super().__init__()
         self.db_path = db_path
         self.cola_prioridad = queue.Queue()
         self.activo = False
+        self.traduccion_masiva = False
         self.hilo = None
-        # En la vida real, usaríamos deep-translator o argostranslate
-        # from deep_translator import GoogleTranslator
-        # self.translator = GoogleTranslator(source='en', target='es')
 
     def iniciar(self):
         if not self.activo:
@@ -22,64 +29,82 @@ class TraductorFondo:
 
     def detener(self):
         self.activo = False
-        if self.hilo:
-            self.hilo.join()
+        if self.hilo and self.hilo is not threading.current_thread():
+            self.hilo.join(timeout=3)
+
+    def activar_traduccion_masiva(self):
+        self.traduccion_masiva = True
+        self.iniciar()
+        conn = sqlite3.connect(self.db_path)
+        pendientes = conn.execute(
+            "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
+        ).fetchone()[0]
+        conn.close()
+        self.progreso.emit(0, pendientes)
+
+    def desactivar_traduccion_masiva(self):
+        self.traduccion_masiva = False
 
     def solicitar_traduccion_prioritaria(self, word_id, texto_ingles):
-        """Si el usuario abre una tarjeta, esta palabra salta al inicio de la cola."""
-        self.cola_prioridad.put((word_id, texto_ingles))
+        if texto_ingles:
+            self.iniciar()
+            self.cola_prioridad.put((word_id, texto_ingles))
 
     def _traducir_texto(self, texto_en):
-        """Llama a la API (simulado para evitar baneos aquí)."""
-        if not texto_en:
+        try:
+            from deep_translator import GoogleTranslator
+            return GoogleTranslator(source="en", target="es").translate(texto_en) or ""
+        except Exception as exc:
+            self.error.emit(f"No se pudo traducir: {exc}")
             return ""
-        # Simulación de llamada a red
-        time.sleep(0.5) 
-        # try:
-        #     return self.translator.translate(texto_en)
-        # except: return ""
-        return f"[TR] {texto_en}"
+
+    def _guardar(self, conn, word_id, traduccion, fuente):
+        if not traduccion:
+            return False
+        conn.execute(
+            "UPDATE word SET significado_es = ?, fuente_es = ? WHERE id = ?",
+            (traduccion, fuente, word_id),
+        )
+        conn.commit()
+        self.traduccion_actualizada.emit(word_id, traduccion)
+        return True
 
     def _worker(self):
-        # Necesitamos una conexión local al hilo
         conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-
+        completadas = 0
+        total = 0
         while self.activo:
-            # 1. Revisar si hay traducciones prioritarias solicitadas por la UI
-            if not self.cola_prioridad.empty():
-                word_id, texto_en = self.cola_prioridad.get()
-                traduccion = self._traducir_texto(texto_en)
-                
-                cursor.execute("""
-                    UPDATE word 
-                    SET significado_es = ?, fuente_es = 'traduccion_auto'
-                    WHERE id = ?
-                """, (traduccion, word_id))
-                conn.commit()
+            try:
+                word_id, texto_ingles = self.cola_prioridad.get_nowait()
+                traduccion = self._traducir_texto(texto_ingles)
+                self._guardar(conn, word_id, traduccion, "traduccion_auto")
                 continue
-            
-            # 2. Si no hay prioritarias, buscar en lote (background batch)
-            cursor.execute("""
-                SELECT id, significado_en 
-                FROM word 
-                WHERE significado_es IS NULL AND significado_en != '' 
-                LIMIT 5
-            """)
-            pendientes = cursor.fetchall()
-            
-            if not pendientes:
-                time.sleep(2) # Todo está traducido, descansar
+            except queue.Empty:
+                pass
+
+            if not self.traduccion_masiva:
+                time.sleep(0.25)
                 continue
-                
-            for word_id, texto_en in pendientes:
-                if not self.activo or not self.cola_prioridad.empty():
-                    break # Salir si nos detienen o llega una prioritaria
-                    
-                traduccion = self._traducir_texto(texto_en)
-                cursor.execute("""
-                    UPDATE word 
-                    SET significado_es = ?, fuente_es = 'traduccion_auto_fondo'
-                    WHERE id = ?
-                """, (traduccion, word_id))
-            conn.commit()
+
+            pendiente = conn.execute(
+                """
+                SELECT id, significado_en FROM word
+                WHERE (significado_es IS NULL OR significado_es = '')
+                  AND significado_en != ''
+                LIMIT 1
+                """
+            ).fetchone()
+            if not pendiente:
+                self.traduccion_masiva = False
+                continue
+            if total == 0:
+                total = conn.execute(
+                    "SELECT COUNT(*) FROM word WHERE (significado_es IS NULL OR significado_es = '') AND significado_en != ''"
+                ).fetchone()[0]
+            traduccion = self._traducir_texto(pendiente[1])
+            if self._guardar(conn, pendiente[0], traduccion, "traduccion_auto"):
+                completadas += 1
+                self.progreso.emit(completadas, total)
+            else:
+                time.sleep(1)
+        conn.close()
