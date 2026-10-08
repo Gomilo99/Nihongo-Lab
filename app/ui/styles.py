@@ -1,0 +1,113 @@
+THEMES = {
+    "washi": {
+        "bg_main": "#FDFBF7",         # Crema / washi
+        "bg_card": "#FFFFFF",
+        "bg_sidebar": "#F3EFE6",
+        "text_main": "#2B2B2B",       # Tinta sumi
+        "text_secondary": "#5C5C5C",
+        "accent": "#E03C31",          # Bermellón
+        "accent_hover": "#C9362C",
+        "border": "#E5E0D8",
+        "kanji_grid": "#E5E0D8"
+    },
+    "sumi": {
+        "bg_main": "#1E1E1E",         # Grafito
+        "bg_card": "#2A2A2A",
+        "bg_sidebar": "#171717",
+        "text_main": "#F4F1EB",       # Marfil
+        "text_secondary": "#A0A0A0",
+        "accent": "#D9483F",          # Bermellón suave
+        "accent_hover": "#ED574D",
+        "border": "#3A3A3A",
+        "kanji_grid": "#4A4A4A"
+    },
+    "sakura": {
+        "bg_main": "#FFF5F7",         # Beige rosado claro
+        "bg_card": "#FFFFFF",
+        "bg_sidebar": "#FCE4EC",      # Rosado muy tenue
+        "text_main": "#5D4037",       # Marroncito
+        "text_secondary": "#8D6E63",
+        "accent": "#F06292",          # Rosa sakura intenso
+        "accent_hover": "#E91E63",
+        "border": "#F8BBD0",          # Rosa pálido
+        "kanji_grid": "#F8BBD0"
+    }
+}
+
+def get_stylesheet(theme_name="washi"):
+    t = THEMES.get(theme_name, THEMES["washi"])
+    
+    return f"""
+    QMainWindow {{
+        background-color: {t['bg_main']};
+    }}
+    
+    QWidget {{
+        color: {t['text_main']};
+        font-family: "Noto Sans JP", "Segoe UI", sans-serif;
+    }}
+    
+    #Sidebar {{
+        background-color: {t['bg_sidebar']};
+        border-right: 1px solid {t['border']};
+    }}
+    
+    #Sidebar QPushButton {{
+        background-color: transparent;
+        border: none;
+        padding: 15px;
+        text-align: left;
+        font-size: 14px;
+        color: {t['text_main']};
+        border-radius: 8px;
+        margin: 4px 8px;
+    }}
+    
+    #Sidebar QPushButton:hover {{
+        background-color: {t['border']};
+    }}
+    
+    #Sidebar QPushButton:checked {{
+        background-color: {t['accent']};
+        color: white;
+        font-weight: bold;
+    }}
+    
+    .Card {{
+        background-color: {t['bg_card']};
+        border: 1px solid {t['border']};
+        border-radius: 12px;
+    }}
+    
+    QPushButton.ActionBtn {{
+        background-color: {t['accent']};
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 20px;
+        font-size: 15px;
+        font-weight: bold;
+    }}
+    
+    QPushButton.ActionBtn:hover {{
+        background-color: {t['accent_hover']};
+    }}
+    
+    QLabel.Title {{
+        font-size: 24px;
+        font-weight: bold;
+    }}
+    
+    QLabel.KanjiBig {{
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
+        font-size: 100px;
+        color: {t['text_main']};
+    }}
+    
+    /* Grid de caligrafía (Genko Yoshi) */
+    .KanjiBox {{
+        background-color: {t['bg_card']};
+        border: 2px solid {t['border']};
+        border-radius: 8px;
+    }}
+    """
