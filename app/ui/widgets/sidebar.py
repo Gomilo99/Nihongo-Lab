@@ -30,6 +30,7 @@ class Sidebar(QWidget):
         nav_items = [
             ("random", "Aleatorizador"),
             ("dict", "Diccionario"),
+            ("kanji", "Kanji"),
             ("phrases", "Frases"),
             ("lists", "Listas"),
             ("practice", "Práctica"),
@@ -53,7 +54,7 @@ class Sidebar(QWidget):
         self._collapsed = not self._collapsed
         self.setFixedWidth(72 if self._collapsed else 220)
         self.title.setVisible(not self._collapsed)
-        compact = {"random": "A", "dict": "D", "phrases": "F", "lists": "L", "practice": "P", "settings": "⚙"}
+        compact = {"random": "A", "dict": "D", "kanji": "K", "phrases": "F", "lists": "L", "practice": "P", "settings": "⚙"}
         for nav_id, button in self.buttons.items():
             button.setText(compact[nav_id] if self._collapsed else self._nav_labels[nav_id])
             button.setToolTip(self._nav_labels[nav_id])
