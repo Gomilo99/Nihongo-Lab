@@ -6,6 +6,7 @@ from app.ui.styles import get_stylesheet
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
+from app.ui.widgets.kanji_graph import KanjiGraphView
 
 class MainWindow(QMainWindow):
     def __init__(self, db_conn, translator_service):
@@ -40,13 +41,19 @@ class MainWindow(QMainWindow):
         
         self.detail_view = DetailCardView(self.db_conn, self.translator_service)
         self.detail_view.back_requested.connect(lambda: self.navigate("random"))
+        self.detail_view.kanji_selected.connect(self.show_kanji)
+
+        self.kanji_view = KanjiGraphView(self.db_conn)
+        self.kanji_view.word_selected.connect(self.show_word_detail)
+        self.kanji_view.back_requested.connect(lambda: self.navigate("random"))
         
         self.settings_view = self.create_settings_view()
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
         self.stacked_views.addWidget(self.detail_view)     # index 1
-        self.stacked_views.addWidget(self.settings_view)   # index 2
+        self.stacked_views.addWidget(self.kanji_view)      # index 2
+        self.stacked_views.addWidget(self.settings_view)   # index 3
         
         self.apply_theme(self.current_theme)
         
@@ -75,6 +82,8 @@ class MainWindow(QMainWindow):
     def navigate(self, nav_id):
         if nav_id == "random":
             self.stacked_views.setCurrentWidget(self.randomizer_view)
+        elif nav_id == "kanji":
+            self.stacked_views.setCurrentWidget(self.kanji_view)
         elif nav_id == "settings":
             self.stacked_views.setCurrentWidget(self.settings_view)
         else:
@@ -84,3 +93,7 @@ class MainWindow(QMainWindow):
     def show_word_detail(self, word_id):
         self.detail_view.show_word(word_id)
         self.stacked_views.setCurrentWidget(self.detail_view)
+
+    def show_kanji(self, kanji_id):
+        self.kanji_view.show_kanji(kanji_id)
+        self.stacked_views.setCurrentWidget(self.kanji_view)

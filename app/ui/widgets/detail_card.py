@@ -1,9 +1,11 @@
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, 
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                QLabel, QFrame)
 from PySide6.QtCore import Qt, Signal
+from app.ui.widgets.stroke_order import StrokeOrderWidget
 
 class DetailCardView(QWidget):
     back_requested = Signal()
+    kanji_selected = Signal(int)
     
     def __init__(self, db_conn, translator_service):
         super().__init__()
@@ -49,6 +51,16 @@ class DetailCardView(QWidget):
         dp_layout.addWidget(self.lbl_significado_en)
         
         layout.addWidget(self.details_panel)
+
+        self.stroke_order = StrokeOrderWidget()
+        self.stroke_order.setVisible(False)
+        layout.addWidget(self.stroke_order)
+
+        self.kanji_panel = QFrame()
+        self.kanji_panel.setProperty("class", "Card")
+        self.kanji_layout = QHBoxLayout(self.kanji_panel)
+        self.kanji_layout.setContentsMargins(12, 8, 12, 8)
+        layout.addWidget(self.kanji_panel)
         layout.addStretch()
         
     def show_word(self, word_id):
@@ -60,6 +72,32 @@ class DetailCardView(QWidget):
         
         self.lbl_big_text.setText(word['texto'])
         self.lbl_lectura.setText(f"{word['lectura_kana']} / {word['romaji']}")
+
+        while self.kanji_layout.count():
+            item = self.kanji_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        kanji_rows = self.db_conn.execute(
+            """
+            SELECT k.id, k.caracter, k.svg_kanjivg
+            FROM kanji k JOIN word_kanji wk ON wk.kanji_id = k.id
+            WHERE wk.word_id = ? ORDER BY wk.posicion
+            """,
+            (word_id,),
+        ).fetchall()
+        for kanji in kanji_rows:
+            button = QPushButton(kanji['caracter'])
+            button.setProperty("class", "KanjiChip")
+            button.setToolTip("Abrir ficha y grafo del kanji")
+            button.clicked.connect(lambda checked=False, value=kanji['id']: self.kanji_selected.emit(value))
+            self.kanji_layout.addWidget(button)
+        if kanji_rows:
+            self.kanji_layout.addStretch()
+            first = kanji_rows[0]
+            self.stroke_order.set_svg(first['svg_kanjivg'], first['caracter'])
+            self.stroke_order.setVisible(True)
+        else:
+            self.stroke_order.setVisible(False)
         
         # Lógica de traducción on-demand si no hay español
         sig_es = word['significado_es']

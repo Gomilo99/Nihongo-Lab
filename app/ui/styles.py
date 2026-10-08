@@ -159,6 +159,21 @@ def get_stylesheet(theme_name="washi"):
     QPushButton.ActionBtn:hover {{
         background-color: {t['accent_hover']};
     }}
+
+    QPushButton.KanjiChip {{
+        background-color: {t['bg_sidebar']};
+        color: {t['text_main']};
+        border: 1px solid {t['accent']};
+        border-radius: 16px;
+        padding: 4px 14px;
+        font-size: 24px;
+        font-family: "Klee One", "Yuji Syuku", "Noto Serif JP", serif;
+    }}
+
+    QPushButton.KanjiChip:hover {{
+        background-color: {t['accent']};
+        color: white;
+    }}
     
     QLabel.Title {{
         font-size: 28px;
