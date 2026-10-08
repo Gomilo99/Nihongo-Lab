@@ -1,8 +1,9 @@
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
                                QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea)
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette
 
-from app.ui.styles import get_stylesheet
+from app.ui.styles import get_stylesheet, THEMES
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
@@ -133,6 +134,19 @@ class MainWindow(QMainWindow):
     def apply_theme(self, theme_name):
         self.current_theme = theme_name
         self.setStyleSheet(get_stylesheet(theme_name))
+        background = QColor(THEMES.get(theme_name, THEMES["washi"])["bg_main"])
+        for widget in (self.centralWidget(), self.stacked_views, self.detail_scroll):
+            palette = widget.palette()
+            palette.setColor(QPalette.Window, background)
+            palette.setColor(QPalette.Base, background)
+            widget.setAutoFillBackground(True)
+            widget.setPalette(palette)
+        viewport = self.detail_scroll.viewport()
+        viewport_palette = viewport.palette()
+        viewport_palette.setColor(QPalette.Window, background)
+        viewport_palette.setColor(QPalette.Base, background)
+        viewport.setAutoFillBackground(True)
+        viewport.setPalette(viewport_palette)
         
     def navigate(self, nav_id):
         if nav_id == "random":

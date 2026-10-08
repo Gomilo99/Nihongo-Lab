@@ -85,11 +85,16 @@ class DictionaryView(QWidget):
         toolbar.addWidget(self.mode)
         toolbar.addWidget(self.search, 1)
 
+        self.sort_order = QComboBox()
+        self.sort_order.addItems(["Recientes primero", "Lectura A→Z", "Nivel JLPT (N5→N1)", "Nivel JLPT (N1→N5)", "Palabra A→Z"])
+        self.sort_order.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
+
         filters = QFormLayout()
         filters.addRow("Máx. caracteres", self.max_chars)
         filters.addRow("JLPT", self.jlpt_filter)
         filters.addRow("Tipo", self.type_filter)
         filters.addRow("Fila", self.initial_filter)
+        filters.addRow("Ordenar", self.sort_order)
         self.filters_panel = QWidget()
         self.filters_panel.setLayout(filters)
         self.filters_button = QPushButton("Filtros")
@@ -166,6 +171,14 @@ class DictionaryView(QWidget):
             params.extend(initial_group)
 
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        sort_map = {
+            "Recientes primero": "h.ultima_vez IS NULL, h.ultima_vez DESC, w.lectura_kana, w.texto",
+            "Lectura A→Z": "w.lectura_kana ASC, w.texto ASC",
+            "Nivel JLPT (N5→N1)": "CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END DESC, w.lectura_kana",
+            "Nivel JLPT (N1→N5)": "CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END ASC, w.lectura_kana",
+            "Palabra A→Z": "w.texto ASC, w.lectura_kana ASC",
+        }
+        order_by = sort_map.get(self.sort_order.currentText(), "h.ultima_vez IS NULL, h.ultima_vez DESC, w.lectura_kana, w.texto")
         params.append(self._limit)
         rows = self.db_conn.execute(
             f"""
@@ -173,8 +186,7 @@ class DictionaryView(QWidget):
                    w.significado_es, w.significado_en, w.jlpt, w.tipo
             FROM word w LEFT JOIN historial_busqueda h ON h.word_id = w.id
             {where}
-            ORDER BY h.ultima_vez IS NULL, h.ultima_vez DESC,
-                     w.lectura_kana, w.texto LIMIT ?
+            ORDER BY {order_by} LIMIT ?
             """,
             params,
         ).fetchall()
@@ -250,7 +262,7 @@ class _DictionaryDetail(QFrame):
         self.word = QLabel()
         self.word.setProperty("class", "DictionaryWord")
         self.word.setWordWrap(True)
-        self.word.setMinimumHeight(80)
+        self.word.setMinimumHeight(52)
         self.word.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.reading = QLabel()
         self.reading.setProperty("class", "DictionaryReading")

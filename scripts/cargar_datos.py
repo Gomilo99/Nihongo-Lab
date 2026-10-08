@@ -173,6 +173,11 @@ def cargar_kanjidic(conn, kanjidic_path):
             onyomi = [node.text for node in readings.findall("reading[@r_type='ja_on']") if node.text]
             kunyomi = [node.text for node in readings.findall("reading[@r_type='ja_kun']") if node.text]
             meanings = [node.text for node in readings.findall("meaning") if node.text and not node.get("m_lang")]
+            # kanjidic2 usa escala antigua de 4 niveles (4=N5,3=N4,2=N3,1=N2)
+            # Convertir al sistema moderno de 5 niveles (5=N5 … 1=N1)
+            _JLPT_MAP = {"4": 5, "3": 4, "2": 3, "1": 2}
+            raw_jlpt = info.findtext("jlpt") if info is not None else None
+            jlpt_nivel = _JLPT_MAP.get(raw_jlpt)
             cursor.execute("INSERT OR IGNORE INTO kanji (caracter) VALUES (?)", (literal,))
             cursor.execute("""
                 UPDATE kanji SET onyomi = ?, kunyomi = ?, significado_en = ?,
@@ -181,7 +186,7 @@ def cargar_kanjidic(conn, kanjidic_path):
             """, (
                 ", ".join(onyomi), ", ".join(kunyomi), "; ".join(meanings),
                 elem.findtext("misc/stroke_count"),
-                info.findtext("jlpt") if info is not None else None,
+                jlpt_nivel,
                 info.findtext("grade") if info is not None else None,
                 literal,
             ))

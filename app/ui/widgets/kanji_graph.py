@@ -47,7 +47,8 @@ class KanjiGraphView(QWidget):
         self._view.setMinimumSize(520, 420)
 
         self._title = QLabel("Selecciona un kanji")
-        self._title.setProperty("class", "Title")
+        self._title.setProperty("class", "KanjiGraphTitle")
+        self._title.setAlignment(Qt.AlignCenter)
         self._summary = QLabel()
         self._summary.setWordWrap(True)
         self._level_filter = QComboBox()

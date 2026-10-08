@@ -1,71 +1,85 @@
 from html import escape
 
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QFrame, QComboBox, QLineEdit, QColorDialog, QListWidget)
+                                QLabel, QFrame, QComboBox, QLineEdit, QColorDialog, QListWidget)
 from PySide6.QtCore import Qt, Signal
+
 
 class DetailCardView(QWidget):
     back_requested = Signal()
     kanji_selected = Signal(int)
-    
+
     def __init__(self, db_conn, translator_service):
         super().__init__()
         self.db_conn = db_conn
         self.translator_service = translator_service
-        
+
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 30, 30, 30)
-        
+        layout.setContentsMargins(30, 20, 30, 20)
+        layout.setSpacing(10)
+
         # Botón volver
         self.btn_volver = QPushButton("← Volver")
         self.btn_volver.clicked.connect(self.back_requested.emit)
         self.btn_volver.setFixedWidth(100)
         layout.addWidget(self.btn_volver)
-        
-        # El Recuadro Grande
+
+        # ── Recuadro central (más compacto) ──────────────────────────────
         self.big_box = QFrame()
         self.big_box.setProperty("class", "KanjiBox")
-        self.big_box.setMinimumHeight(380)
-        self.big_box.setMaximumHeight(460)
+        self.big_box.setMinimumHeight(130)
+        self.big_box.setMaximumHeight(190)
         big_box_layout = QVBoxLayout(self.big_box)
-        big_box_layout.setContentsMargins(18, 18, 18, 18)
-        
+        big_box_layout.setContentsMargins(16, 12, 16, 12)
+        big_box_layout.setSpacing(4)
+
         self.lbl_big_text = QLabel()
-        self.lbl_big_text.setProperty("class", "KanjiBig")
+        self.lbl_big_text.setProperty("class", "DetailWord")
         self.lbl_big_text.setAlignment(Qt.AlignCenter)
-        self.lbl_big_text.setWordWrap(True)
-        self.lbl_big_text.setMinimumHeight(330)
+        self.lbl_big_text.setWordWrap(False)
         self.lbl_big_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         big_box_layout.addWidget(self.lbl_big_text)
-        
-        layout.addWidget(self.big_box, stretch=1)
-        
-        # Detalles
+
+        self.lbl_lectura_box = QLabel()
+        self.lbl_lectura_box.setProperty("class", "DetailReadingBox")
+        self.lbl_lectura_box.setAlignment(Qt.AlignCenter)
+        self.lbl_lectura_box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        big_box_layout.addWidget(self.lbl_lectura_box)
+
+        layout.addWidget(self.big_box)
+
+        # ── Panel de detalles ─────────────────────────────────────────────
         self.details_panel = QFrame()
         self.details_panel.setProperty("class", "Card")
         dp_layout = QVBoxLayout(self.details_panel)
-        
-        self.lbl_lectura = QLabel()
-        self.lbl_lectura.setStyleSheet("font-size: 18px; color: #888;")
-        dp_layout.addWidget(self.lbl_lectura)
-        
+        dp_layout.setContentsMargins(14, 12, 14, 12)
+        dp_layout.setSpacing(6)
+
+        # Fila de nivel + tipo
+        self.lbl_meta = QLabel()
+        self.lbl_meta.setProperty("class", "Secondary")
+        dp_layout.addWidget(self.lbl_meta)
+
+        # Significado español
         self.lbl_significado_es = QLabel()
-        self.lbl_significado_es.setStyleSheet("font-size: 20px; font-weight: bold;")
+        self.lbl_significado_es.setProperty("class", "DetailMeaningEs")
+        self.lbl_significado_es.setWordWrap(True)
+        self.lbl_significado_es.setTextInteractionFlags(Qt.TextSelectableByMouse)
         dp_layout.addWidget(self.lbl_significado_es)
-        
+
+        # Significado inglés (más pequeño)
         self.lbl_significado_en = QLabel()
-        self.lbl_significado_en.setStyleSheet("font-size: 14px; font-style: italic;")
+        self.lbl_significado_en.setProperty("class", "DetailMeaningEn")
+        self.lbl_significado_en.setWordWrap(True)
+        self.lbl_significado_en.setTextInteractionFlags(Qt.TextSelectableByMouse)
         dp_layout.addWidget(self.lbl_significado_en)
 
-        self.phrases_list = QListWidget()
-        self.phrases_list.setToolTip("Frases guardadas que contienen esta palabra")
-        dp_layout.addWidget(QLabel("Frases donde aparece"))
-        dp_layout.addWidget(self.phrases_list)
-
+        # Tags
         self.lbl_tags = QLabel()
         self.lbl_tags.setTextInteractionFlags(Qt.TextSelectableByMouse)
         dp_layout.addWidget(self.lbl_tags)
 
+        # Añadir tag
         tag_row = QHBoxLayout()
         self.tag_name = QLineEdit()
         self.tag_name.setPlaceholderText("Nuevo tag")
@@ -75,6 +89,7 @@ class DetailCardView(QWidget):
         tag_row.addWidget(self.btn_add_tag)
         dp_layout.addLayout(tag_row)
 
+        # Añadir a lista
         list_row = QHBoxLayout()
         self.lista_combo = QComboBox()
         self.btn_add_lista = QPushButton("Añadir a lista")
@@ -84,28 +99,51 @@ class DetailCardView(QWidget):
         list_row.addWidget(self.btn_add_lista)
         dp_layout.addLayout(list_row)
         dp_layout.addWidget(self.lista_status)
-        
+
         layout.addWidget(self.details_panel)
 
+        # ── Kanjis asociados ──────────────────────────────────────────────
         self.kanji_panel = QFrame()
         self.kanji_panel.setProperty("class", "Card")
         self.kanji_layout = QHBoxLayout(self.kanji_panel)
         self.kanji_layout.setContentsMargins(12, 8, 12, 8)
+        self.kanji_panel.setVisible(False)
         layout.addWidget(self.kanji_panel)
+
+        # ── Frases donde aparece ──────────────────────────────────────────
+        phrases_label = QLabel("Frases donde aparece")
+        phrases_label.setProperty("class", "Secondary")
+        layout.addWidget(phrases_label)
+
+        self.phrases_list = QListWidget()
+        self.phrases_list.setToolTip("Frases guardadas que contienen esta palabra")
+        self.phrases_list.setMaximumHeight(120)
+        layout.addWidget(self.phrases_list)
+
         layout.addStretch()
-        
+
+    # ── Carga de datos ────────────────────────────────────────────────────
+
     def show_word(self, word_id):
         cursor = self.db_conn.cursor()
         cursor.execute("SELECT * FROM word WHERE id = ?", (word_id,))
         word = cursor.fetchone()
-        
-        if not word: return
+        if not word:
+            return
         self._word_id = word_id
         self._load_lists()
-        
-        self.lbl_big_text.setText(word['texto'])
-        self.lbl_lectura.setText(f"{word['lectura_kana']} / {word['romaji']}")
 
+        self.lbl_big_text.setText(word["texto"])
+        self.lbl_lectura_box.setText(
+            f"{word['lectura_kana'] or '—'}  ·  {word['romaji'] or '—'}"
+        )
+
+        # Meta: nivel JLPT + tipo
+        level = f"N{word['jlpt']}" if word["jlpt"] else "Sin nivel"
+        tipo = word["tipo"] or "Tipo no indicado"
+        self.lbl_meta.setText(f"{level}  ·  {tipo}")
+
+        # Kanjis
         while self.kanji_layout.count():
             item = self.kanji_layout.takeAt(0)
             if item.widget():
@@ -119,29 +157,34 @@ class DetailCardView(QWidget):
             (word_id,),
         ).fetchall()
         for kanji in kanji_rows:
-            button = QPushButton(kanji['caracter'])
+            button = QPushButton(kanji["caracter"])
             button.setProperty("class", "KanjiChip")
             button.setToolTip("Abrir ficha y grafo del kanji")
-            button.clicked.connect(lambda checked=False, value=kanji['id']: self.kanji_selected.emit(value))
+            button.clicked.connect(
+                lambda checked=False, value=kanji["id"]: self.kanji_selected.emit(value)
+            )
             self.kanji_layout.addWidget(button)
         if kanji_rows:
             self.kanji_layout.addStretch()
-        
-        # Lógica de traducción on-demand si no hay español
-        sig_es = word['significado_es']
+        self.kanji_panel.setVisible(bool(kanji_rows))
+
+        # Significados
+        sig_es = word["significado_es"]
         if not sig_es:
-            self.lbl_significado_es.setText("Traduciendo...")
-            # Solicitamos la traducción prioritaria al servicio de fondo
+            self.lbl_significado_es.setText("Traduciendo…")
             if self.translator_service:
-                self.translator_service.solicitar_traduccion_prioritaria(word_id, word['significado_en'])
+                self.translator_service.solicitar_traduccion_prioritaria(
+                    word_id, word["significado_en"]
+                )
         else:
             self.lbl_significado_es.setText(sig_es)
-            
-        self.lbl_significado_en.setText(word['significado_en'])
+        self.lbl_significado_en.setText(word["significado_en"] or "")
+
         self._load_tags(word_id)
         self._load_phrases(word_id)
 
-        for label in (self.lbl_big_text, self.lbl_lectura, self.lbl_significado_es, self.lbl_significado_en):
+        for label in (self.lbl_big_text, self.lbl_lectura_box,
+                      self.lbl_significado_es, self.lbl_significado_en):
             label.setTextInteractionFlags(Qt.TextSelectableByMouse)
 
     def update_translation(self, word_id, translation):
@@ -152,7 +195,7 @@ class DetailCardView(QWidget):
         self.phrases_list.clear()
         rows = self.db_conn.execute(
             """
-            SELECT o.texto_ja, o.traduccion_es, o.fecha
+            SELECT o.texto_ja, o.traduccion_es
             FROM oracion o JOIN oracion_word ow ON ow.oracion_id = o.id
             WHERE ow.word_id = ? ORDER BY o.fecha DESC LIMIT 100
             """,
@@ -173,12 +216,15 @@ class DetailCardView(QWidget):
 
     def _load_tags(self, word_id):
         tags = self.db_conn.execute(
-            "SELECT nombre, color FROM tag t JOIN word_tag wt ON wt.tag_id = t.id WHERE wt.word_id = ? ORDER BY nombre",
+            "SELECT nombre, color FROM tag t JOIN word_tag wt ON wt.tag_id = t.id "
+            "WHERE wt.word_id = ? ORDER BY nombre",
             (word_id,),
         ).fetchall()
         if tags:
             chips = " ".join(
-                f'<span style="background-color:{escape(row["color"] or "#777777")}; color:white; padding:3px 8px;">{escape(row["nombre"])}</span>'
+                f'<span style="background-color:{escape(row["color"] or "#777777")}; '
+                f'color:white; padding:3px 8px; border-radius:4px;">'
+                f'{escape(row["nombre"])}</span>'
                 for row in tags
             )
             self.lbl_tags.setText("Tags: " + chips)
@@ -198,7 +244,9 @@ class DetailCardView(QWidget):
             "INSERT OR IGNORE INTO tag (nombre, color, es_sistema) VALUES (?, ?, 0)",
             (name, color.name()),
         )
-        tag_id = self.db_conn.execute("SELECT id FROM tag WHERE nombre = ?", (name,)).fetchone()[0]
+        tag_id = self.db_conn.execute(
+            "SELECT id FROM tag WHERE nombre = ?", (name,)
+        ).fetchone()[0]
         self.db_conn.execute(
             "INSERT OR IGNORE INTO word_tag (word_id, tag_id) VALUES (?, ?)",
             (word_id, tag_id),

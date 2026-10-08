@@ -151,7 +151,7 @@ Trabaja por fases y detente al final de cada una para que yo la pruebe antes de 
 - Fase 2: ventana principal con el tema visual, navegación lateral, aleatorizador y tarjeta de detalle con el recuadro grande y desglose de kanji/lecturas.
 - Fase 3: ficha de kanji y consulta de palabras relacionadas.
 - Fase 4: diccionario editable (agregar, editar, eliminar), sugerencias para palabras en hiragana, traducción de respaldo, importación/exportación y listas.
-- Fase 5: pegar oraciones y segmentarlas, modo práctica, flashcards y corrección opcional con IA.
+- Fase 5: pegar oraciones y segmentarlas, modo práctica y flashcards.
 - Fase 6: pulido visual, atajos, pruebas, README y empaquetado a .exe.
 
 La aplicación se desarrolla por fases y cada fase debe quedar ejecutable en Windows, con instrucciones claras para instalarla y probarla.
