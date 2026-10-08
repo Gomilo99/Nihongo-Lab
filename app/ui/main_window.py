@@ -6,8 +6,9 @@ from app.ui.styles import get_stylesheet
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
+from app.ui.widgets.catalog_views import ListsView
+from app.ui.widgets.dictionary_view import DictionaryView as ProfessionalDictionaryView
 from app.ui.widgets.kanji_graph import KanjiGraphView
-from app.ui.widgets.catalog_views import DictionaryView, KanjiIndexView, ListsView
 from app.data.db import registrar_palabra_consultada
 
 class MainWindow(QMainWindow):
@@ -44,15 +45,12 @@ class MainWindow(QMainWindow):
         self.detail_view = DetailCardView(self.db_conn, self.translator_service)
         self.detail_view.back_requested.connect(lambda: self.navigate("random"))
         self.detail_view.kanji_selected.connect(self.show_kanji)
-
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
         self.kanji_view.back_requested.connect(lambda: self.navigate("random"))
 
-        self.dictionary_view = DictionaryView(self.db_conn)
+        self.dictionary_view = ProfessionalDictionaryView(self.db_conn)
         self.dictionary_view.word_selected.connect(self.show_word_detail)
-        self.kanji_index_view = KanjiIndexView(self.db_conn)
-        self.kanji_index_view.kanji_selected.connect(self.show_kanji)
         self.lists_view = ListsView(self.db_conn)
         
         self.settings_view = self.create_settings_view()
@@ -63,11 +61,10 @@ class MainWindow(QMainWindow):
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
         self.stacked_views.addWidget(self.detail_view)     # index 1
-        self.stacked_views.addWidget(self.kanji_view)      # index 2
-        self.stacked_views.addWidget(self.kanji_index_view) # index 3
-        self.stacked_views.addWidget(self.dictionary_view) # index 4
-        self.stacked_views.addWidget(self.lists_view)      # index 5
-        self.stacked_views.addWidget(self.settings_view)   # index 6
+        self.stacked_views.addWidget(self.dictionary_view)
+        self.stacked_views.addWidget(self.lists_view)
+        self.stacked_views.addWidget(self.kanji_view)
+        self.stacked_views.addWidget(self.settings_view)
 
         for label in self.findChildren(QLabel):
             label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -89,7 +86,11 @@ class MainWindow(QMainWindow):
         self.combo_theme.currentTextChanged.connect(self.apply_theme)
         layout.addWidget(self.combo_theme)
 
-        layout.addWidget(QLabel("Traducción automática inglés → español:"))
+        layout.addWidget(QLabel("Proveedor de traducción inglés → español:"))
+        self.translation_provider = QComboBox()
+        self.translation_provider.addItems(["Google", "MyMemory", "Argos (local)"])
+        self.translation_provider.currentTextChanged.connect(self._set_translation_provider)
+        layout.addWidget(self.translation_provider)
         self.translation_check = QCheckBox("Activar traducción masiva en segundo plano")
         self.translation_check.toggled.connect(self._toggle_translation)
         layout.addWidget(self.translation_check)
@@ -114,6 +115,10 @@ class MainWindow(QMainWindow):
             self.translator_service.desactivar_traduccion_masiva()
             self.translation_status.setText("Pausada")
 
+    def _set_translation_provider(self, provider):
+        if self.translator_service:
+            self.translator_service.configurar_proveedor(provider)
+
     def _translation_progress(self, done, total):
         self.translation_progress.setRange(0, max(total, 1))
         self.translation_progress.setValue(done)
@@ -126,15 +131,14 @@ class MainWindow(QMainWindow):
     def navigate(self, nav_id):
         if nav_id == "random":
             self.stacked_views.setCurrentWidget(self.randomizer_view)
-        elif nav_id == "kanji":
-            self.kanji_index_view.refresh()
-            self.stacked_views.setCurrentWidget(self.kanji_index_view)
         elif nav_id == "dict":
             self.dictionary_view.refresh()
             self.stacked_views.setCurrentWidget(self.dictionary_view)
         elif nav_id == "lists":
             self.lists_view.refresh()
             self.stacked_views.setCurrentWidget(self.lists_view)
+        elif nav_id == "kanji":
+            self.stacked_views.setCurrentWidget(self.kanji_view)
         elif nav_id == "settings":
             self.stacked_views.setCurrentWidget(self.settings_view)
         else:
@@ -149,3 +153,4 @@ class MainWindow(QMainWindow):
     def show_kanji(self, kanji_id):
         self.kanji_view.show_kanji(kanji_id)
         self.stacked_views.setCurrentWidget(self.kanji_view)
+

@@ -171,6 +171,65 @@ def get_stylesheet(theme_name="washi"):
         border: 1px solid {t['border']};
         border-radius: 12px;
     }}
+
+    QLabel.Secondary {{
+        color: {t['text_secondary']};
+    }}
+
+    QFrame.DictionaryResult {{
+        background-color: {t['bg_card']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+    }}
+
+    QFrame.DictionaryResult:hover {{
+        border: 1px solid {t['accent']};
+    }}
+
+    QListWidget::item:selected QFrame.DictionaryResult {{
+        background-color: {t['bg_sidebar']};
+        border: 2px solid {t['accent']};
+    }}
+
+    QLabel.ResultWord {{
+        color: {t['text_main']};
+        font-size: 22px;
+        font-weight: bold;
+    }}
+
+    QLabel.ResultReading {{
+        color: {t['text_secondary']};
+        font-size: 14px;
+    }}
+
+    QLabel.ResultMeaning {{
+        color: {t['text_main']};
+    }}
+
+    QFrame.DictionaryDetail {{
+        background-color: {t['bg_card']};
+        border: 1px solid {t['border']};
+        border-radius: 12px;
+    }}
+
+    QLabel.DictionaryWord {{
+        color: {t['text_main']};
+        font-size: 48px;
+        font-weight: bold;
+    }}
+
+    QLabel.DictionaryReading {{
+        color: {t['text_secondary']};
+        font-size: 20px;
+    }}
+
+    QTextBrowser {{
+        background-color: {t['bg_main']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 6px;
+        padding: 8px;
+    }}
     
     QPushButton.ActionBtn {{
         background-color: {t['accent']};

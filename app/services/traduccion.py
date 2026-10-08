@@ -22,6 +22,11 @@ class TraductorFondo(QObject):
         self.hilo = None
         self._cache = {}
         self._translator = None
+        self.proveedor = "Google"
+
+    def configurar_proveedor(self, proveedor: str) -> None:
+        self.proveedor = proveedor
+        self._translator = None
 
     def iniciar(self):
         if not self.activo:
@@ -56,10 +61,19 @@ class TraductorFondo(QObject):
         if texto_en in self._cache:
             return self._cache[texto_en]
         try:
-            if self._translator is None:
+            if self._translator is None and self.proveedor == "Google":
                 from deep_translator import GoogleTranslator
                 self._translator = GoogleTranslator(source="en", target="es")
-            translated = self._translator.translate(texto_en) or ""
+            elif self._translator is None and self.proveedor == "MyMemory":
+                from deep_translator import MyMemoryTranslator
+                self._translator = MyMemoryTranslator(source="en", target="es")
+            elif self._translator is None and self.proveedor == "Argos (local)":
+                from argostranslate import translate
+                self._translator = translate
+            if self.proveedor == "Argos (local)":
+                translated = self._translator.translate(texto_en, "en", "es") or ""
+            else:
+                translated = self._translator.translate(texto_en) or ""
             self._cache[texto_en] = translated
             return translated
         except Exception as exc:
