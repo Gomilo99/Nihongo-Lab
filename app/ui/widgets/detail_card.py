@@ -1,7 +1,8 @@
+from html import escape
+
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                QLabel, QFrame, QComboBox, QLineEdit, QColorDialog)
 from PySide6.QtCore import Qt, Signal
-from app.ui.widgets.stroke_order import StrokeOrderWidget
 
 class DetailCardView(QWidget):
     back_requested = Signal()
@@ -75,10 +76,6 @@ class DetailCardView(QWidget):
         
         layout.addWidget(self.details_panel)
 
-        self.stroke_order = StrokeOrderWidget()
-        self.stroke_order.setVisible(False)
-        layout.addWidget(self.stroke_order)
-
         self.kanji_panel = QFrame()
         self.kanji_panel.setProperty("class", "Card")
         self.kanji_layout = QHBoxLayout(self.kanji_panel)
@@ -104,7 +101,7 @@ class DetailCardView(QWidget):
                 item.widget().deleteLater()
         kanji_rows = self.db_conn.execute(
             """
-            SELECT k.id, k.caracter, k.svg_kanjivg
+            SELECT k.id, k.caracter
             FROM kanji k JOIN word_kanji wk ON wk.kanji_id = k.id
             WHERE wk.word_id = ? ORDER BY wk.posicion
             """,
@@ -118,11 +115,6 @@ class DetailCardView(QWidget):
             self.kanji_layout.addWidget(button)
         if kanji_rows:
             self.kanji_layout.addStretch()
-            first = kanji_rows[0]
-            self.stroke_order.set_svg(first['svg_kanjivg'], first['caracter'])
-            self.stroke_order.setVisible(True)
-        else:
-            self.stroke_order.setVisible(False)
         
         # Lógica de traducción on-demand si no hay español
         sig_es = word['significado_es']
@@ -153,10 +145,18 @@ class DetailCardView(QWidget):
 
     def _load_tags(self, word_id):
         tags = self.db_conn.execute(
-            "SELECT nombre FROM tag t JOIN word_tag wt ON wt.tag_id = t.id WHERE wt.word_id = ? ORDER BY nombre",
+            "SELECT nombre, color FROM tag t JOIN word_tag wt ON wt.tag_id = t.id WHERE wt.word_id = ? ORDER BY nombre",
             (word_id,),
         ).fetchall()
-        self.lbl_tags.setText("Tags: " + (", ".join(row["nombre"] for row in tags) if tags else "sin tags"))
+        if tags:
+            chips = " ".join(
+                f'<span style="background-color:{escape(row["color"] or "#777777")}; color:white; padding:3px 8px;">{escape(row["nombre"])}</span>'
+                for row in tags
+            )
+            self.lbl_tags.setText("Tags: " + chips)
+        else:
+            self.lbl_tags.setText("Tags: sin tags")
+        self.lbl_tags.setTextFormat(Qt.RichText)
 
     def _add_tag(self):
         name = self.tag_name.text().strip()

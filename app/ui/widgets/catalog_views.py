@@ -1,8 +1,10 @@
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QColorDialog,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -138,8 +140,15 @@ class KanjiIndexView(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar kanji o significado")
         self.search.textChanged.connect(self.refresh)
-        self.list = QListWidget()
-        self.list.itemDoubleClicked.connect(self._select_kanji)
+        self.list = QTableWidget(0, 5)
+        self.list.setHorizontalHeaderLabels(["Kanji", "Lectura", "Significado", "JLPT", "Trazos"])
+        self.list.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.list.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.list.setWordWrap(True)
+        self.list.setTextElideMode(Qt.ElideNone)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.list.cellDoubleClicked.connect(self._select_kanji)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
         title = QLabel("Kanji / Usos")
@@ -153,7 +162,7 @@ class KanjiIndexView(QWidget):
         pattern = f"%{text.strip()}%"
         rows = self.db_conn.execute(
             """
-            SELECT id, caracter, significado_es, significado_en, jlpt, trazos
+            SELECT id, caracter, onyomi, kunyomi, significado_es, significado_en, jlpt, trazos
             FROM kanji k
             JOIN word_kanji wk ON wk.kanji_id = k.id
             WHERE k.caracter LIKE ? OR k.significado_es LIKE ? OR k.significado_en LIKE ?
@@ -162,16 +171,25 @@ class KanjiIndexView(QWidget):
             """,
             (pattern, pattern, pattern),
         ).fetchall()
-        self.list.clear()
-        for row in rows:
+        self.list.setRowCount(len(rows))
+        for row_index, row in enumerate(rows):
             level = f"N{row['jlpt']}" if row["jlpt"] else "sin nivel"
             meaning = row["significado_es"] or row["significado_en"] or "sin significado"
-            item = QListWidgetItem(f"{row['caracter']}   {meaning}   | {level} | {row['trazos'] or '?'} trazos")
-            item.setData(Qt.UserRole, row["id"])
-            self.list.addItem(item)
+            readings = [row["onyomi"], row["kunyomi"]]
+            reading = next((value.split(",")[0].strip() for value in readings if value), "—")
+            values = (row["caracter"], reading, meaning, level, str(row["trazos"] or "?"))
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.UserRole, row["id"])
+                self.list.setItem(row_index, column, item)
+        self.list.resizeColumnsToContents()
+        self.list.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
 
-    def _select_kanji(self, item):
-        self.kanji_selected.emit(item.data(Qt.UserRole))
+    def _select_kanji(self, row, _column):
+        item = self.list.item(row, 0)
+        if item:
+            self.kanji_selected.emit(item.data(Qt.UserRole))
 
 
 class ListsView(QWidget):
@@ -206,7 +224,7 @@ class ListsView(QWidget):
     def refresh(self):
         rows = self.db_conn.execute(
             """
-            SELECT l.id, l.nombre, l.descripcion, COUNT(lw.word_id) AS total
+            SELECT l.id, l.nombre, l.descripcion, l.color, COUNT(lw.word_id) AS total
             FROM lista l LEFT JOIN lista_word lw ON lw.lista_id = l.id
             GROUP BY l.id ORDER BY l.nombre
             """
@@ -215,6 +233,7 @@ class ListsView(QWidget):
         for row in rows:
             item = QListWidgetItem(f"{row['nombre']} ({row['total']} palabras) - {row['descripcion'] or ''}")
             item.setData(Qt.UserRole, row["id"])
+            item.setForeground(QColor(row["color"] or "#777777"))
             self.list.addItem(item)
         if rows:
             self.status.setText(f"{len(rows)} listas disponibles.")

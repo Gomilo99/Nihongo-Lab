@@ -208,6 +208,7 @@ def cargar_listas_jlpt(conn, jlpt_dir):
     if not jlpt_dir:
         return 0
     cursor = conn.cursor()
+    colores = {5: "#4f9d69", 4: "#4385c5", 3: "#c69a2b", 2: "#d97732", 1: "#b94b65"}
     actualizadas = 0
     for path in Path(jlpt_dir).rglob("*"):
         if not path.is_file() or path.suffix.lower() not in {".csv", ".tsv", ".txt"}:
@@ -223,9 +224,10 @@ def cargar_listas_jlpt(conn, jlpt_dir):
         else:
             cursor.execute(
                 "INSERT INTO lista (nombre, descripcion, color) VALUES (?, ?, ?)",
-                (nombre_lista, "Lista de vocabulario comunitaria; no oficial", "#4385c5"),
+                (nombre_lista, "Lista de vocabulario comunitaria; no oficial", colores[nivel]),
             )
             lista_id = cursor.lastrowid
+        cursor.execute("UPDATE lista SET color = ? WHERE id = ?", (colores[nivel], lista_id))
         tag = cursor.execute("SELECT id FROM tag WHERE nombre = ?", (nombre_lista,)).fetchone()
         tag_id = tag[0] if tag else None
 

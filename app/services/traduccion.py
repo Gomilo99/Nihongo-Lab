@@ -20,6 +20,8 @@ class TraductorFondo(QObject):
         self.activo = False
         self.traduccion_masiva = False
         self.hilo = None
+        self._cache = {}
+        self._translator = None
 
     def iniciar(self):
         if not self.activo:
@@ -51,9 +53,15 @@ class TraductorFondo(QObject):
             self.cola_prioridad.put((word_id, texto_ingles))
 
     def _traducir_texto(self, texto_en):
+        if texto_en in self._cache:
+            return self._cache[texto_en]
         try:
-            from deep_translator import GoogleTranslator
-            return GoogleTranslator(source="en", target="es").translate(texto_en) or ""
+            if self._translator is None:
+                from deep_translator import GoogleTranslator
+                self._translator = GoogleTranslator(source="en", target="es")
+            translated = self._translator.translate(texto_en) or ""
+            self._cache[texto_en] = translated
+            return translated
         except Exception as exc:
             self.error.emit(f"No se pudo traducir: {exc}")
             return ""
