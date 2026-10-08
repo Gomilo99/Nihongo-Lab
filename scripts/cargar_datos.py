@@ -4,8 +4,8 @@ import gzip
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-JMdict_URL = "https://ftp.edrdg.org/pub/Nihongo/JMdict.gz"
-KANJIDIC_URL = "https://www.edrdg.org/ftp/kanjidic2.xml.gz"
+JMdict_URL = "https://www.edrdg.org/pub/Nihongo/JMdict.gz"
+KANJIDIC_URL = "https://www.edrdg.org/pub/Nihongo/kanjidic2.xml.gz"
 
 
 def descargas_requeridas(base_dir, no_download=False):
@@ -21,9 +21,15 @@ def descargas_requeridas(base_dir, no_download=False):
     for nombre, url in archivos.items():
         ruta = data_dir / nombre
         rutas[nombre] = ruta
-        if not ruta.exists() and not no_download:
+        if (not ruta.exists() or ruta.stat().st_size == 0) and not no_download:
             print(f"Descargando {nombre} desde {url}...")
-            urllib.request.urlretrieve(url, ruta)
+            parcial = ruta.with_suffix(ruta.suffix + ".part")
+            try:
+                urllib.request.urlretrieve(url, parcial)
+                parcial.replace(ruta)
+            except Exception:
+                parcial.unlink(missing_ok=True)
+                raise
         elif not ruta.exists():
             raise FileNotFoundError(f"Falta {ruta}. Ejecuta sin --no-download para descargarlo.")
             
