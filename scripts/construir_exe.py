@@ -74,11 +74,17 @@ def _comprobar_pyinstaller() -> None:
         raise SystemExit(1)
 
 
-def preparar_semilla() -> Path | None:
-    """Comprime la base actual para empaquetarla como semilla restaurable."""
-    base = RAIZ / "nihongo_lab.db"
+def preparar_semilla(origen: Path | None = None) -> Path | None:
+    """Comprime la base indicada para empaquetarla como semilla restaurable.
+
+    ``origen`` por defecto es ``nihongo_lab.db`` en la raíz del proyecto: la
+    misma base que modificas desde ``python -m app.main`` o con los scripts de
+    carga. Puedes pasar otra ruta con ``--db`` (por ejemplo, la base que dejó
+    la versión completa en ``dist\\nihongo_lab.db``).
+    """
+    base = Path(origen) if origen is not None else (RAIZ / "nihongo_lab.db")
     if not base.exists() or base.stat().st_size == 0:
-        print("Aviso: no se encontró nihongo_lab.db; se empaquetará sin base.")
+        print(f"Aviso: no se encontró la base {base}; se empaquetará sin base.")
         return None
 
     destino = RAIZ / "build_seed" / "nihongo_lab.db.gz"
@@ -99,7 +105,12 @@ def preparar_semilla() -> Path | None:
     return destino
 
 
-def construir(cliente: bool = False, consola: bool = False, sin_db: bool = False) -> Path:
+def construir(
+    cliente: bool = False,
+    consola: bool = False,
+    sin_db: bool = False,
+    db: Path | None = None,
+) -> Path:
     _comprobar_pyinstaller()
     from PyInstaller.__main__ import run
 
@@ -125,7 +136,7 @@ def construir(cliente: bool = False, consola: bool = False, sin_db: bool = False
         argumentos.append("--windowed")
 
     if not sin_db:
-        semilla = preparar_semilla()
+        semilla = preparar_semilla(db)
         if semilla is not None:
             argumentos += ["--add-data", f"{semilla}{SEP}."]
 
@@ -167,8 +178,17 @@ def main() -> None:
         "--sin-db", action="store_true",
         help="No incluye la base de datos (el .exe se crea vacío).",
     )
+    parser.add_argument(
+        "--db", type=Path, default=None,
+        help="Base de datos a empaquetar (por defecto: nihongo_lab.db de la raíz).",
+    )
     args = parser.parse_args()
-    construir(cliente=args.cliente, consola=args.consola, sin_db=args.sin_db)
+    construir(
+        cliente=args.cliente,
+        consola=args.consola,
+        sin_db=args.sin_db,
+        db=args.db,
+    )
 
 
 if __name__ == "__main__":
