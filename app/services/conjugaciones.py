@@ -230,6 +230,17 @@ def clasificar_verbo(
 # ── Matices en español ────────────────────────────────────────────────────────
 
 def _participio(infinitivo: str) -> str:
+    irregulares = {
+        "escribir": "escrito", "abrir": "abierto", "romper": "roto",
+        "hacer": "hecho", "decir": "dicho", "ver": "visto",
+        "poner": "puesto", "volver": "vuelto", "cubrir": "cubierto",
+        "morir": "muerto", "freír": "frito", "imprimir": "impreso",
+        "resolver": "resuelto", "devolver": "devuelto",
+        "oír": "oído", "reír": "reído", "leer": "leído", "creer": "creído",
+        "traer": "traído", "caer": "caído",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
     if infinitivo.endswith("ar"):
         return infinitivo[:-2] + "ado"
     if infinitivo.endswith(("er", "ir")):
@@ -238,6 +249,15 @@ def _participio(infinitivo: str) -> str:
 
 
 def _gerundio(infinitivo: str) -> str:
+    irregulares = {
+        "ir": "yendo", "leer": "leyendo", "creer": "creyendo", "oír": "oyendo",
+        "traer": "trayendo", "venir": "viniendo", "decir": "diciendo",
+        "poder": "pudiendo", "dormir": "durmiendo", "pedir": "pidiendo",
+        "seguir": "siguiendo", "servir": "sirviendo", "reír": "riendo",
+        "caer": "cayendo", "huir": "huyendo",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
     if infinitivo.endswith("ar"):
         return infinitivo[:-2] + "ando"
     if infinitivo.endswith(("er", "ir")):
@@ -245,7 +265,93 @@ def _gerundio(infinitivo: str) -> str:
     return infinitivo
 
 
+def _yo_presente(infinitivo: str) -> str:
+    """Primera persona del presente: hablar→hablo, comer→como, escribir→escribo."""
+    irregulares = {
+        "ir": "voy", "ser": "soy", "estar": "estoy", "haber": "he",
+        "tener": "tengo", "hacer": "hago", "poder": "puedo", "ver": "veo",
+        "venir": "vengo", "decir": "digo", "querer": "quiero", "saber": "sé",
+        "dar": "doy", "traer": "traigo", "poner": "pongo", "salir": "salgo",
+        "conocer": "conozco", "conducir": "conduzco", "caer": "caigo",
+        "valer": "valgo", "caber": "cabo", "oler": "huelo",
+        "escribir": "escribo", "oír": "oigo", "reír": "río", "freír": "frío",
+        "sonreír": "sonrío", "huir": "huyo", "construir": "construyo",
+        "incluir": "incluyo", "concluir": "concluyo", "influir": "influyo",
+        "sustituir": "sustituyo",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
+    if infinitivo.endswith(("ar", "er", "ir")) and len(infinitivo) > 2:
+        return infinitivo[:-2] + "o"
+    return infinitivo
+
+
+def _yo_pasado(infinitivo: str) -> str:
+    """Primera persona del pretérito: hablar→hablé, comer→comí, escribir→escribí."""
+    irregulares = {
+        "ir": "fui", "ser": "fui", "estar": "estuve", "haber": "hube",
+        "tener": "tuve", "hacer": "hice", "poder": "pude", "ver": "vi",
+        "venir": "vine", "decir": "dije", "querer": "quise", "saber": "supe",
+        "dar": "di", "traer": "traje", "poner": "puse", "salir": "salí",
+        "conducir": "conduje", "traducir": "traduje", "caer": "caí",
+        "leer": "leí", "oír": "oí", "creer": "creí",
+        "reír": "reí", "freír": "freí",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
+    if infinitivo.endswith("ar"):
+        return infinitivo[:-2] + "é"
+    if infinitivo.endswith(("er", "ir")):
+        return infinitivo[:-2] + "í"
+    return infinitivo
+
+
+def _subjuntivo_tu(infinitivo: str) -> str:
+    """Subjuntivo de 2.ª persona (para el negativo): escribas/comas."""
+    irregulares = {
+        "ir": "vayas", "ser": "seas", "estar": "estés", "haber": "hayas",
+        "tener": "tengas", "hacer": "hagas", "poder": "puedas", "ver": "veas",
+        "venir": "vengas", "decir": "digas", "querer": "quieras",
+        "saber": "sepas", "dar": "des", "traer": "traigas", "poner": "pongas",
+        "salir": "salgas", "conocer": "conozcas", "conducir": "conduzcas",
+        "oír": "oigas", "leer": "leas", "caer": "caigas", "valer": "valgas",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
+    if infinitivo.endswith("ar"):
+        return infinitivo[:-2] + "es"
+    if infinitivo.endswith(("er", "ir")):
+        return infinitivo[:-2] + "as"
+    return infinitivo
+
+
+def _subjuntivo_el(infinitivo: str) -> str:
+    """Subjuntivo de 3.ª persona (para la causativa): escriba/coma."""
+    irregulares = {
+        "ir": "vaya", "ser": "sea", "estar": "esté", "haber": "haya",
+        "tener": "tenga", "hacer": "haga", "poder": "pueda", "ver": "vea",
+        "venir": "venga", "decir": "diga", "querer": "quiera", "saber": "sepa",
+        "dar": "dé", "traer": "traiga", "poner": "ponga", "salir": "salga",
+        "conocer": "conozca", "conducir": "conduzca", "oír": "oiga",
+        "leer": "lea", "caer": "caiga", "valer": "valga",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
+    if infinitivo.endswith("ar"):
+        return infinitivo[:-2] + "e"
+    if infinitivo.endswith(("er", "ir")):
+        return infinitivo[:-2] + "a"
+    return infinitivo
+
+
 def _imperativo_tu(infinitivo: str) -> str:
+    irregulares = {
+        "ir": "ve", "ser": "sé", "estar": "está", "tener": "ten",
+        "hacer": "haz", "poner": "pon", "salir": "sal", "venir": "ven",
+        "decir": "di", "dar": "da", "ver": "ve", "oír": "oye",
+    }
+    if infinitivo in irregulares:
+        return irregulares[infinitivo]
     if infinitivo.endswith("ar"):
         return infinitivo[:-2] + "a"
     if infinitivo.endswith(("er", "ir")):
@@ -254,38 +360,61 @@ def _imperativo_tu(infinitivo: str) -> str:
 
 
 _MATICES_ES = {
-    "diccionario": "{inf} (presente/futuro, informal)",
-    "masu": "{inf} (presente/futuro, cortés)",
-    "nai": "no {inf} (negativo, informal)",
-    "masen": "no {inf} (negativo, cortés)",
-    "ta": "{inf} (pasado, informal)",
-    "mashita": "{inf} (pasado, cortés)",
-    "nakatta": "no {inf} (pasado negativo, informal)",
-    "masen_deshita": "no {inf} (pasado negativo, cortés)",
-    "te": "{ger} / {inf} y… (forma conectiva)",
+    "diccionario": "{pres} (presente/futuro, informal)",
+    "masu": "{pres} (presente/futuro, cortés)",
+    "nai": "no {pres} (negativo, informal)",
+    "masen": "no {pres} (negativo, cortés)",
+    "ta": "{pret} (pasado, informal)",
+    "mashita": "{pret} (pasado, cortés)",
+    "nakatta": "no {pret} (pasado negativo, informal)",
+    "masen_deshita": "no {pret} (pasado negativo, cortés)",
+    "te": "{ger} / y {pres} (forma conectiva)",
     "potencial": "poder {inf}",
-    "pasiva": "ser {part}",
-    "causativa": "hacer que (alguien) {inf} / permitir {inf}",
-    "volitiva": "vamos a {inf} / intención de {inf}",
-    "condicional_ba": "si {inf} / si {inf}ra (condicional)",
-    "condicional_tara": "si {inf} / cuando {inf}",
+    "pasiva": "ser {part} (voz pasiva)",
+    "causativa": "hacer que (alguien) {subj_el} / permitir {inf}",
+    "volitiva": "vamos a {inf} / {pres} con intención",
+    "condicional_ba": "si {pres} (condicional)",
+    "condicional_tara": "si {pres} / cuando {subj_el}",
     "imperativa": "¡{imp}!",
-    "prohibitiva": "¡no {imp}!",
+    "prohibitiva": "¡no {subj}!",
 }
 
 
+def _normalizar_infinitivo(texto: Optional[str]) -> str:
+    """Reduce una glosa de diccionario al primer infinitivo conjugable."""
+    if not texto:
+        return ""
+    primera = re.split(r"[;,/]| - ", texto, maxsplit=1)[0].strip()
+    primera = re.sub(r"\(.*?\)", "", primera).strip()
+    if primera.lower().startswith("to "):
+        primera = primera[3:].strip()
+    return primera or texto.strip()
+
+
 def _matiz_espanol(infinitivo: Optional[str], clave: str) -> str:
-    inf = (infinitivo or "").strip()
+    inf = _normalizar_infinitivo(infinitivo)
     plantilla = _MATICES_ES.get(clave, "{inf}")
     if not inf:
-        return plantilla.replace("{inf}", "…").replace("{ger}", "…").replace(
-            "{part}", "…"
-        ).replace("{imp}", "…")
+        vacio = "—"
+        return (
+            plantilla.replace("{inf}", vacio)
+            .replace("{ger}", vacio)
+            .replace("{part}", vacio)
+            .replace("{imp}", vacio)
+            .replace("{pres}", vacio)
+            .replace("{pret}", vacio)
+            .replace("{subj}", vacio)
+            .replace("{subj_el}", vacio)
+        )
     return plantilla.format(
         inf=inf,
         ger=_gerundio(inf),
         part=_participio(inf),
         imp=_imperativo_tu(inf),
+        pres=_yo_presente(inf),
+        pret=_yo_pasado(inf),
+        subj=_subjuntivo_tu(inf),
+        subj_el=_subjuntivo_el(inf),
     )
 
 

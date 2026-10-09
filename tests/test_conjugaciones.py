@@ -94,6 +94,21 @@ def test_alias_servicio():
     assert VerbConjugationService is ConjugadorVerbal
 
 
+def test_espanol_conjugado_y_primer_sentido():
+    resultado = MOTOR.conjugar("書く", "かく", "Godan verb", "escribir")
+    espanol = {f.clave: f.espanol for f in resultado.conjugaciones}
+    assert espanol["ta"].startswith("escribí")
+    assert espanol["mashita"].startswith("escribí")
+    assert espanol["nakatta"].startswith("no escribí")
+    assert espanol["masen_deshita"].startswith("no escribí")
+    assert espanol["nai"].startswith("no escribo")
+    # Glosa compuesta de JMdict: solo se conjuga el primer sentido.
+    suru = MOTOR.conjugar("する", "する", "suru verb", "hacer; intentar; ejecutar")
+    formas = {f.clave: f.espanol for f in suru.conjugaciones}
+    assert formas["ta"].startswith("hice")
+    assert formas["imperativa"].startswith("¡haz!")
+
+
 def test_todas_las_formas_tienen_romaji_y_espanol():
     resultado = MOTOR.conjugar("書く", "かく", "Godan verb", "escribir")
     assert len(resultado.conjugaciones) == 17
