@@ -29,6 +29,9 @@ PHRASE_JA_FAMILIES = ["Klee One", "Noto Serif JP", "serif"]
 WORD_BADGE_SS = "padding: 3px 7px; border-radius: 9px;"
 SMALL_BADGE_SS = "padding: 2px 8px; border-radius: 9px; font-size: 12px;"
 
+# Alto de la tarjeta de palabra con español e inglés visibles a la vez.
+WORD_CARD_HEIGHT = 132
+
 
 def _font(families, px, bold=False):
     font = QFont()
@@ -156,14 +159,17 @@ class WordCardDelegate(_CardDelegate):
         self.height = height
         self.fallback = fallback
         self._badge = _Badge(body_font(16), 7, 3, WORD_BADGE_SS)
-        if height >= 112:
-            self._top, self._word_h = 8, 30
-            self._reading_y, self._reading_h = 44, 26
-            self._meaning_y, self._meaning_h = 76, 26
+        self._dos_lineas = height >= WORD_CARD_HEIGHT
+        if self._dos_lineas:
+            self._top, self._word_h = 8, 28
+            self._reading_y, self._reading_h = 42, 22
+            self._meaning_es_y, self._meaning_es_h = 68, 24
+            self._meaning_en_y, self._meaning_en_h = 94, 22
         else:
             self._top, self._word_h = 8, 22
             self._reading_y, self._reading_h = 36, 19
-            self._meaning_y, self._meaning_h = 61, 19
+            self._meaning_es_y, self._meaning_es_h = 61, 19
+            self._meaning_en_y, self._meaning_en_h = 0, 0
 
     def _content(self, painter, rect, index, palette):
         row = self._row(index)
@@ -195,18 +201,28 @@ class WordCardDelegate(_CardDelegate):
             f"{row.get('lectura_kana') or '—'}  ·  {row.get('romaji') or '—'}",
         )
 
-        meaning = (
-            row.get("significado_es") or row.get("significado_en") or self.fallback
-        )
+        meaning_width = margin_right - margin_x
+        es_text = row.get("significado_es") or self.fallback
         meaning_font = body_font(16)
         painter.setFont(meaning_font)
         painter.setPen(QColor(palette["text_main"]))
-        meaning_width = margin_right - margin_x
         painter.drawText(
-            QRect(margin_x, self._meaning_y, meaning_width, self._meaning_h),
+            QRect(margin_x, self._meaning_es_y, meaning_width, self._meaning_es_h),
             Qt.AlignLeft | Qt.AlignVCenter,
-            elide(meaning, meaning_font, meaning_width),
+            elide(es_text, meaning_font, meaning_width),
         )
+
+        if self._dos_lineas:
+            en_text = row.get("significado_en") or ""
+            if en_text:
+                en_font = body_font(13)
+                painter.setFont(en_font)
+                painter.setPen(QColor(palette["text_secondary"]))
+                painter.drawText(
+                    QRect(margin_x, self._meaning_en_y, meaning_width, self._meaning_en_h),
+                    Qt.AlignLeft | Qt.AlignVCenter,
+                    elide(f"EN · {en_text}", en_font, meaning_width),
+                )
 
 
 class KanjiCardDelegate(_CardDelegate):

@@ -41,21 +41,67 @@ from pathlib import Path
 
 _ACTIVE_THEME = {"name": "washi"}
 
+# Tema claro y oscuro que se usan cuando el tema activo es "auto".
+_TEMA_CLARO = "washi"
+_TEMA_OSCURO = "sumi"
+
+
+def _sistema_es_oscuro() -> bool:
+    """Detecta el modo claro/oscuro del sistema operativo.
+
+    Se apoya en Qt (``QStyleHints.colorScheme``, Qt 6.5+) y, si no está
+    disponible, en el registro de Windows. Ante cualquier duda devuelve claro,
+    de modo que la aplicación nunca queda ilegible.
+    """
+    try:
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is not None:
+            esquema = app.styleHints().colorScheme()
+            if esquema == Qt.ColorScheme.Dark:
+                return True
+            if esquema == Qt.ColorScheme.Light:
+                return False
+    except Exception:
+        pass
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as clave:
+            return winreg.QueryValueEx(clave, "AppsUseLightTheme")[0] == 0
+    except Exception:
+        return False
+
+
+def resolver_tema(theme_name) -> str:
+    """Convierte un nombre de tema (posiblemente "auto") en uno real."""
+    if theme_name == "auto":
+        return _TEMA_OSCURO if _sistema_es_oscuro() else _TEMA_CLARO
+    return theme_name if theme_name in THEMES else _TEMA_CLARO
+
 
 def current_theme_name() -> str:
     return _ACTIVE_THEME["name"]
 
 
 def active_palette() -> dict:
-    return THEMES.get(_ACTIVE_THEME["name"], THEMES["washi"])
+    return THEMES[resolver_tema(_ACTIVE_THEME["name"])]
 
 
 def get_stylesheet(theme_name="washi"):
-    t = THEMES.get(theme_name, THEMES["washi"])
-    _ACTIVE_THEME["name"] = theme_name if theme_name in THEMES else "washi"
+    tema = resolver_tema(theme_name)
+    t = THEMES[tema]
+    _ACTIVE_THEME["name"] = (
+        theme_name if theme_name in THEMES or theme_name == "auto" else _TEMA_CLARO
+    )
     assets_dir = Path(__file__).parent / "assets"
-    up_arrow = (assets_dir / ("spin_up_light.svg" if theme_name == "sumi" else "spin_up_dark.svg")).as_posix()
-    down_arrow = (assets_dir / ("spin_down_light.svg" if theme_name == "sumi" else "spin_down_dark.svg")).as_posix()
+    up_arrow = (assets_dir / ("spin_up_light.svg" if tema == "sumi" else "spin_up_dark.svg")).as_posix()
+    down_arrow = (assets_dir / ("spin_down_light.svg" if tema == "sumi" else "spin_down_dark.svg")).as_posix()
     
     return f"""
     QMainWindow {{
@@ -457,5 +503,46 @@ def get_stylesheet(theme_name="washi"):
         font-size: 15px;
         font-weight: bold;
         color: {t['text_main']};
+    }}
+
+    /* ── Panel de conjugaciones ──────────────────────────────────────────── */
+
+    QPushButton.ConjugationHeader {{
+        background-color: {t['bg_sidebar']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+        padding: 10px 14px;
+        text-align: left;
+        font-weight: bold;
+    }}
+
+    QPushButton.ConjugationHeader:hover {{
+        border: 1px solid {t['accent']};
+    }}
+
+    QPushButton.ConjugationTab, QPushButton.ConjugationSubTab {{
+        background-color: {t['bg_card']};
+        color: {t['text_main']};
+        border: 1px solid {t['border']};
+        border-radius: 14px;
+        padding: 5px 16px;
+    }}
+
+    QPushButton.ConjugationTab:checked, QPushButton.ConjugationSubTab:checked {{
+        background-color: {t['accent']};
+        color: white;
+        border: 1px solid {t['accent']};
+        font-weight: bold;
+    }}
+
+    QFrame.ConjugationRow {{
+        background-color: {t['bg_vocab']};
+        border: 1px solid {t['border']};
+        border-radius: 8px;
+    }}
+
+    QLabel.ConjugationSense {{
+        color: {t['text_secondary']};
     }}
     """

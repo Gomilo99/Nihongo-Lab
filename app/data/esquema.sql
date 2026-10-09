@@ -47,6 +47,41 @@ CREATE TABLE IF NOT EXISTS word_part (
     FOREIGN KEY (word_id) REFERENCES word(id)
 );
 
+-- Cabecera de conjugaciones por verbo (una fila por palabra).
+CREATE TABLE IF NOT EXISTS conjugacion_verbo (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id INTEGER NOT NULL UNIQUE,
+    verbo TEXT NOT NULL,
+    lectura TEXT,
+    romaji TEXT,
+    clase TEXT NOT NULL, -- godan | ichidan | suru | kuru | desconocida
+    grupo INTEGER,       -- 1 | 2 | 3 | 0
+    generado_por TEXT NOT NULL DEFAULT 'determinista', -- determinista | ollama
+    confianza TEXT,      -- alta | media | baja
+    requiere_ia BOOLEAN DEFAULT 0,
+    nota TEXT,
+    actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (word_id) REFERENCES word(id) ON DELETE CASCADE
+);
+
+-- Cada forma conjugada con su desglose raíz/sufijo para la interfaz.
+CREATE TABLE IF NOT EXISTS conjugacion_forma (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conjugacion_id INTEGER NOT NULL,
+    clave TEXT NOT NULL,     -- diccionario, masu, te, potencial…
+    etiqueta TEXT,
+    categoria TEXT,          -- basico | avanzado
+    nivel TEXT,              -- informal | formal | neutro
+    escritura TEXT,
+    lectura TEXT,
+    romaji TEXT,
+    raiz TEXT,
+    sufijo TEXT,
+    espanol TEXT,
+    orden INTEGER DEFAULT 0,
+    FOREIGN KEY (conjugacion_id) REFERENCES conjugacion_verbo(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS lista (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre TEXT NOT NULL,
@@ -141,6 +176,8 @@ CREATE INDEX IF NOT EXISTS idx_word_pendiente_traduccion ON word(id)
     WHERE significado_es IS NULL OR significado_es = '';
 CREATE INDEX IF NOT EXISTS idx_kanji_caracter ON kanji(caracter);
 CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
+CREATE INDEX IF NOT EXISTS idx_conjugacion_verbo_word_id ON conjugacion_verbo(word_id);
+CREATE INDEX IF NOT EXISTS idx_conjugacion_forma_conjugacion_id ON conjugacion_forma(conjugacion_id);
 CREATE INDEX IF NOT EXISTS idx_historial_ultima_vez ON historial_busqueda(ultima_vez);
 CREATE INDEX IF NOT EXISTS idx_word_tag_tag_id ON word_tag(tag_id);
 CREATE INDEX IF NOT EXISTS idx_oracion_word_word_id ON oracion_word(word_id);

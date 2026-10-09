@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from app.data.db import registrar_palabra_consultada
-from app.ui.widgets.cards import ROW_ROLE, KanjiCardDelegate, WordCardDelegate
+from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, KanjiCardDelegate, WordCardDelegate
 
 
 def _a_hiragana(texto: str) -> str:
@@ -220,7 +220,7 @@ class ListsView(QWidget):
         self.words_list = QListWidget()
         self.words_list.setSpacing(6)
         self.words_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.words_list.setItemDelegate(WordCardDelegate(112))
+        self.words_list.setItemDelegate(WordCardDelegate(WORD_CARD_HEIGHT))
         self.words_list.itemClicked.connect(self._word_clicked)
 
         self.placeholder = QLabel("← Selecciona una lista para ver sus palabras")
@@ -332,7 +332,7 @@ class ListsView(QWidget):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
             item.setData(ROW_ROLE, dict(row))
-            item.setSizeHint(QSize(0, 112))
+            item.setSizeHint(QSize(0, WORD_CARD_HEIGHT))
             self.words_list.addItem(item)
 
         self.words_status.setText(f"{len(rows)} palabras.")

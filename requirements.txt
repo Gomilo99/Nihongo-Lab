@@ -7,3 +7,6 @@ requests>=2.31.0
 deep-translator>=1.11.4
 argostranslate>=1.9.6
 tqdm>=4.66.1
+
+# Pruebas (opcional, solo desarrollo): python -m pip install pytest
+# pytest>=8.0

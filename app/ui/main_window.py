@@ -1,9 +1,10 @@
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
-                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea)
+                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea,
+                               QApplication)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 
-from app.ui.styles import get_stylesheet, THEMES
+from app.ui.styles import get_stylesheet, active_palette
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.randomizer import RandomizerView
 from app.ui.widgets.detail_card import DetailCardView
@@ -18,7 +19,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.db_conn = db_conn
         self.translator_service = translator_service
-        self.current_theme = "washi" # Default
+        # "auto" sigue el modo claro/oscuro del sistema operativo.
+        self.current_theme = "auto"
         self._history = []
         self._current_nav_id = "random"
         
@@ -99,6 +101,13 @@ class MainWindow(QMainWindow):
             label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         
         self.apply_theme(self.current_theme)
+
+        # Re-aplica el tema automático si el sistema cambia de claro a oscuro.
+        try:
+            style_hints = QApplication.instance().styleHints()
+            style_hints.colorSchemeChanged.connect(self._on_system_scheme_changed)
+        except (AttributeError, TypeError):
+            pass
         
     def create_settings_view(self):
         w = QWidget()
@@ -111,8 +120,11 @@ class MainWindow(QMainWindow):
         
         layout.addWidget(QLabel("Tema visual:"))
         self.combo_theme = QComboBox()
-        self.combo_theme.addItems(["washi", "sumi", "sakura"])
-        self.combo_theme.currentTextChanged.connect(self.apply_theme)
+        self.combo_theme.addItem("Automático (según el sistema)", "auto")
+        self.combo_theme.addItem("Washi (claro)", "washi")
+        self.combo_theme.addItem("Sumi (oscuro)", "sumi")
+        self.combo_theme.addItem("Sakura (claro rosa)", "sakura")
+        self.combo_theme.currentIndexChanged.connect(self._on_theme_selected)
         layout.addWidget(self.combo_theme)
 
         layout.addWidget(QLabel("Traducción automática inglés → español:"))
@@ -148,10 +160,18 @@ class MainWindow(QMainWindow):
     def _translation_error(self, message):
         self.translation_status.setText(message)
         
+    def _on_theme_selected(self, _index):
+        self.apply_theme(self.combo_theme.currentData() or "washi")
+
+    def _on_system_scheme_changed(self, *_args):
+        # Solo reacciona si el tema elegido es "auto".
+        if self.current_theme == "auto":
+            self.apply_theme("auto")
+
     def apply_theme(self, theme_name):
         self.current_theme = theme_name
         self.setStyleSheet(get_stylesheet(theme_name))
-        background = QColor(THEMES.get(theme_name, THEMES["washi"])["bg_main"])
+        background = QColor(active_palette()["bg_main"])
         for widget in (self.centralWidget(), self.stacked_views, self.detail_scroll):
             palette = widget.palette()
             palette.setColor(QPalette.Window, background)
@@ -164,6 +184,10 @@ class MainWindow(QMainWindow):
         viewport_palette.setColor(QPalette.Base, background)
         viewport.setAutoFillBackground(True)
         viewport.setPalette(viewport_palette)
+        # Los colores enriquecidos (resaltado raíz/sufijo) se incrustan como
+        # HTML, así que hay que repintarlos al cambiar de tema.
+        if hasattr(self, "detail_view"):
+            self.detail_view.panel_conjugacion.refrescar_tema()
         
     def navigate(self, nav_id):
         view = self._section_views.get(nav_id)

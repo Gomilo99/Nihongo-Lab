@@ -9,6 +9,20 @@ from pathlib import Path
 JMdict_URL = "https://www.edrdg.org/pub/Nihongo/JMdict.gz"
 KANJIDIC_URL = "https://www.edrdg.org/pub/Nihongo/kanjidic2.xml.gz"
 
+# JMdict marca el idioma de cada glosa con xml:lang; sin atributo se asume inglés.
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+
+def glosas_idioma(elem, idioma):
+    """Recoge las glosas de un idioma ('eng', 'spa', ...) en todos los sentidos."""
+    textos = []
+    for sense in elem.findall("sense"):
+        for gloss in sense.findall("gloss"):
+            if (gloss.get(XML_LANG) or "eng") == idioma and gloss.text:
+                textos.append(gloss.text)
+    return "; ".join(textos)
+
+
 
 def descargas_requeridas(base_dir, no_download=False):
     data_dir = base_dir / "data" / "raw"
@@ -80,7 +94,10 @@ def parse_jmdict_stream(filepath, limit=0):
                 usually_kana = False
                 
                 if sense is not None:
-                    glosses = [g.text for g in sense.findall('gloss') if g.text]
+                    glosses = [
+                        g.text for g in sense.findall('gloss')
+                        if g.text and (g.get(XML_LANG) or "eng") == "eng"
+                    ]
                     significado_en = "; ".join(glosses)
                     
                     pos = sense.find('pos')
@@ -90,7 +107,11 @@ def parse_jmdict_stream(filepath, limit=0):
                     misc = sense.find('misc')
                     if misc is not None and misc.text == '&uk;':
                         usually_kana = True
-                
+
+                # JMdict ya incluye glosas en español para ~34k entradas;
+                # se guardan directamente y evitan la traducción automática.
+                significado_es = glosas_idioma(elem, "spa") or None
+
                 yield {
                     "id": ent_seq,
                     "texto": texto,
@@ -99,7 +120,8 @@ def parse_jmdict_stream(filepath, limit=0):
                     "tipo": tipo,
                     "jlpt": None, # Requiere cruzar con listas JLPT
                     "significado_en": significado_en,
-                    "significado_es": None, # Se llenará en 2do plano
+                    "significado_es": significado_es,
+                    "fuente_es": "jmdict" if significado_es else None,
                     "usually_kana": usually_kana,
                 }
                 
@@ -109,6 +131,24 @@ import sys
 sys.path.append(str(Path(__file__).parent.parent))
 from app.data.db import init_db, get_connection
 
+# Al reimportar solo se completan las glosas en español que estén vacías:
+# no se pisan traducciones manuales ni automáticas ya guardadas.
+_UPSERT_PALABRA = """
+    INSERT INTO word
+    (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en,
+     significado_es, fuente_es, usually_kana, nota)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        significado_es = excluded.significado_es,
+        fuente_es = excluded.fuente_es
+    WHERE significado_es IS NULL OR significado_es = ''
+"""
+
+
+def _volcar_palabras(cursor, filas):
+    cursor.executemany(_UPSERT_PALABRA, filas)
+
+
 def insertar_palabras(conn, jmdict_path, limit=0):
     cursor = conn.cursor()
     print("Parseando e insertando palabras desde JMdict...")
@@ -117,23 +157,13 @@ def insertar_palabras(conn, jmdict_path, limit=0):
         words_data.append((
             word["id"], word["texto"], word["lectura_kana"], word["romaji"],
             word["tipo"], word["jlpt"], word["significado_en"],
-            word["significado_es"], "jmdict", word["usually_kana"], ""
+            word["significado_es"], word["fuente_es"], word["usually_kana"], ""
         ))
         if len(words_data) >= 1000:
-            cursor.executemany("""
-                INSERT OR IGNORE INTO word
-                (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en,
-                 significado_es, fuente_es, usually_kana, nota)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, words_data)
+            _volcar_palabras(cursor, words_data)
             words_data.clear()
     if words_data:
-        cursor.executemany("""
-            INSERT OR IGNORE INTO word
-            (id, texto, lectura_kana, romaji, tipo, jlpt, significado_en,
-             significado_es, fuente_es, usually_kana, nota)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, words_data)
+        _volcar_palabras(cursor, words_data)
 
 
 def crear_relaciones_kanji(conn):
@@ -264,12 +294,60 @@ def cargar_listas_jlpt(conn, jlpt_dir):
     return actualizadas
 
 
+def parse_glosas_es(filepath, limit=0):
+    """Genera (ent_seq, significado_es) solo para entradas con glosas en español."""
+    if not filepath.exists():
+        raise FileNotFoundError(filepath)
+    with gzip.open(filepath, "rt", encoding="utf-8") as f:
+        count = 0
+        for _, elem in ET.iterparse(f, events=("end",)):
+            if elem.tag != "entry":
+                continue
+            count += 1
+            if limit and count > limit:
+                break
+            ent_seq_el = elem.find("ent_seq")
+            if ent_seq_el is not None:
+                significado_es = glosas_idioma(elem, "spa")
+                if significado_es:
+                    yield int(ent_seq_el.text), significado_es
+            elem.clear()
+
+
+def actualizar_glosas_es(conn, jmdict_path, limit=0, sobrescribir=False):
+    """Rellena significado_es desde las glosas oficiales de JMdict sin tocar el resto."""
+    cursor = conn.cursor()
+    print("Actualizando glosas en español desde JMdict...")
+    actualizadas = 0
+    procesadas = 0
+    for ent_seq, significado_es in parse_glosas_es(jmdict_path, limit=limit):
+        if sobrescribir:
+            cursor.execute(
+                "UPDATE word SET significado_es = ?, fuente_es = 'jmdict' WHERE id = ?",
+                (significado_es, ent_seq),
+            )
+        else:
+            cursor.execute(
+                "UPDATE word SET significado_es = ?, fuente_es = 'jmdict' "
+                "WHERE id = ? AND (significado_es IS NULL OR significado_es = '')",
+                (significado_es, ent_seq),
+            )
+        actualizadas += cursor.rowcount
+        procesadas += 1
+        if procesadas % 1000 == 0:
+            conn.commit()
+    conn.commit()
+    return actualizadas
+
+
 def main():
     parser = argparse.ArgumentParser(description="Carga JMdict y relaciones kanji de Nihongo Lab")
     parser.add_argument("--limit", type=int, default=0, help="Limita entradas para una prueba (0 = todas)")
     parser.add_argument("--kanjivg-dir", type=Path, help="Carpeta con SVG de KanjiVG descomprimidos")
     parser.add_argument("--jlpt-dir", type=Path, help="Carpeta con archivos N1..N5 en CSV, TSV o TXT")
     parser.add_argument("--no-download", action="store_true", help="No descarga JMdict si falta")
+    parser.add_argument("--solo-es", action="store_true", help="Solo actualiza significado_es desde JMdict en la base existente")
+    parser.add_argument("--sobrescribir-es", action="store_true", help="Con --solo-es, sobrescribe tambien las traducciones existentes")
     args = parser.parse_args()
 
     print("Iniciando creación del esquema SQLite...")
@@ -279,7 +357,15 @@ def main():
     base_dir = Path(__file__).parent.parent
     rutas = descargas_requeridas(base_dir, no_download=args.no_download)
     jmdict_path = rutas["JMdict.gz"]
-    
+
+    if args.solo_es:
+        actualizadas = actualizar_glosas_es(
+            conn, jmdict_path, args.limit, args.sobrescribir_es
+        )
+        conn.close()
+        print(f"Glosas en español actualizadas: {actualizadas}.")
+        return
+
     insertar_palabras(conn, jmdict_path, args.limit)
     cargar_kanjidic(conn, rutas["kanjidic2.xml.gz"])
     crear_relaciones_kanji(conn)

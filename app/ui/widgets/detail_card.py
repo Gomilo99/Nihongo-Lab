@@ -4,6 +4,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                 QLabel, QFrame, QComboBox, QLineEdit, QColorDialog, QListWidget)
 from PySide6.QtCore import Qt, Signal
 
+from app.ui.widgets.conjugation_panel import PanelConjugacion
+
 
 class DetailCardView(QWidget):
     back_requested = Signal()
@@ -102,6 +104,10 @@ class DetailCardView(QWidget):
 
         layout.addWidget(self.details_panel)
 
+        # ── Conjugaciones verbales ────────────────────────────────────────
+        self.panel_conjugacion = PanelConjugacion(self.db_conn)
+        layout.addWidget(self.panel_conjugacion)
+
         # ── Kanjis asociados ──────────────────────────────────────────────
         self.kanji_panel = QFrame()
         self.kanji_panel.setProperty("class", "Card")
@@ -182,6 +188,11 @@ class DetailCardView(QWidget):
 
         self._load_tags(word_id)
         self._load_phrases(word_id)
+
+        self.panel_conjugacion.mostrar_para(
+            word_id, word["texto"], word["lectura_kana"],
+            word["significado_es"], word["tipo"],
+        )
 
         for label in (self.lbl_big_text, self.lbl_lectura_box,
                       self.lbl_significado_es, self.lbl_significado_en):

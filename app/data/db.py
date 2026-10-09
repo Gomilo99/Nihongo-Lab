@@ -18,6 +18,7 @@ _WORD_DEPENDENTS = {
     "historial_busqueda": "word_id",
     "progreso": "word_id",
     "word_part": "word_id",
+    "conjugacion_verbo": "word_id",
 }
 
 
@@ -60,6 +61,56 @@ def _migrate(conn):
         "CREATE INDEX IF NOT EXISTS idx_word_tipo ON word(tipo)"
     )
 
+    # Tablas de conjugaciones verbales (bases anteriores a este módulo).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS conjugacion_verbo (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            word_id INTEGER NOT NULL UNIQUE,
+            verbo TEXT NOT NULL,
+            lectura TEXT,
+            romaji TEXT,
+            clase TEXT NOT NULL,
+            grupo INTEGER,
+            generado_por TEXT NOT NULL DEFAULT 'determinista',
+            confianza TEXT,
+            requiere_ia BOOLEAN DEFAULT 0,
+            nota TEXT,
+            actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (word_id) REFERENCES word(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS conjugacion_forma (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conjugacion_id INTEGER NOT NULL,
+            clave TEXT NOT NULL,
+            etiqueta TEXT,
+            categoria TEXT,
+            nivel TEXT,
+            escritura TEXT,
+            lectura TEXT,
+            romaji TEXT,
+            raiz TEXT,
+            sufijo TEXT,
+            espanol TEXT,
+            orden INTEGER DEFAULT 0,
+            FOREIGN KEY (conjugacion_id) REFERENCES conjugacion_verbo(id)
+                ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_conjugacion_verbo_word_id "
+        "ON conjugacion_verbo(word_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_conjugacion_forma_conjugacion_id "
+        "ON conjugacion_forma(conjugacion_id)"
+    )
+
     # `lista` originalmente no tenía UNIQUE en `nombre`, así que el
     # INSERT OR IGNORE no evitaba duplicados. Se reúnen los duplicados en la
     # lista más antigua antes de crear el índice único.
@@ -91,6 +142,13 @@ def _migrate(conn):
     if _table_exists(conn, "word_tag"):
         conn.execute(
             "DELETE FROM word_tag WHERE tag_id NOT IN (SELECT id FROM tag)"
+        )
+
+    # Formas de conjugación huérfanas tras borrar su cabecera.
+    if _table_exists(conn, "conjugacion_forma"):
+        conn.execute(
+            "DELETE FROM conjugacion_forma WHERE conjugacion_id NOT IN "
+            "(SELECT id FROM conjugacion_verbo)"
         )
 
 

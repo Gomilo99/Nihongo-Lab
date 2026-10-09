@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.db import registrar_palabra_consultada
-from app.ui.widgets.cards import ROW_ROLE, WordCardDelegate
+from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, WordCardDelegate
 
 
 LEVEL_COLORS = {5: "#4f9d69", 4: "#4385c5", 3: "#c69a2b", 2: "#d97732", 1: "#b94b65"}
@@ -81,7 +81,7 @@ class DictionaryView(QWidget):
         self.results.setSelectionMode(QAbstractItemView.SingleSelection)
         self.results.setSpacing(6)
         self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.results.setItemDelegate(WordCardDelegate(112))
+        self.results.setItemDelegate(WordCardDelegate(WORD_CARD_HEIGHT))
         self.results.itemClicked.connect(self._show_selected)
         self.results.itemDoubleClicked.connect(self._open_selected)
 
@@ -219,7 +219,7 @@ class DictionaryView(QWidget):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
             item.setData(ROW_ROLE, dict(row))
-            item.setSizeHint(QSize(0, 112))
+            item.setSizeHint(QSize(0, WORD_CARD_HEIGHT))
             self.results.addItem(item)
         self.result_status.setText(f"{len(rows)} resultados cargados · doble clic para abrir la ficha")
         self.more_button.setEnabled(len(rows) >= self._limit)
