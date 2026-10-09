@@ -200,7 +200,7 @@ class DictionaryView(QWidget):
                 params.append(match)
             for _, match in search_fields:
                 params.append(f"{match}%")
-            order_by = f"{relevance}, {order_by}"
+            order_by = f"{relevance}, w.jlpt IS NULL, {order_by}"
         params.append(self._limit)
         rows = self.db_conn.execute(
             f"""
