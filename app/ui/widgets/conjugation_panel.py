@@ -70,7 +70,10 @@ class _HiloOllama(QThread):
         if datos:
             self.completado.emit(datos)
         else:
-            self.fallido.emit("Ollama no devolvió conjugaciones válidas.")
+            self.fallido.emit(
+                self._cliente.ultimo_error
+                or "Ollama no devolvió conjugaciones válidas."
+            )
 
 
 class PanelConjugacion(QWidget):
@@ -321,7 +324,9 @@ class PanelConjugacion(QWidget):
         if self._datos is None or self._hilo is not None:
             return
         self.btn_ollama.setEnabled(False)
-        self.aviso.setText("Consultando a Ollama (qwen2.5:7b)…")
+        self.aviso.setText(
+            f"Consultando a Ollama ({self.servicio.ollama.modelo})…"
+        )
         self._hilo = _HiloOllama(
             self.servicio.ollama,
             self._datos.get("verbo"),

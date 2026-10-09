@@ -12,6 +12,7 @@ uniforme.
 from __future__ import annotations
 
 import json
+import os
 import time
 from typing import Optional
 
@@ -42,17 +43,71 @@ No inventes conjugaciones de otros verbos. No incluyas comentarios."""
 
 
 class ConjugadorOllama:
-    """Cliente mínimo para pedir conjugaciones estructuradas a Ollama."""
+    """Cliente mínimo para pedir conjugaciones estructuradas a Ollama.
+
+    El modelo se resuelve de forma diferida: primero el indicado en el
+    constructor, luego la variable de entorno ``OLLAMA_MODEL`` y, si no está
+    instalado, se elige automáticamente el mejor modelo conversacional
+    disponible en el servidor (así no falla si solo hay variantes -coder).
+    """
 
     def __init__(
         self,
-        modelo: str = MODELO_POR_DEFECTO,
-        host: str = HOST_POR_DEFECTO,
+        modelo: Optional[str] = None,
+        host: Optional[str] = None,
         timeout: int = 90,
     ) -> None:
-        self.modelo = modelo
-        self.host = host.rstrip("/")
+        self.host = (host or os.environ.get("OLLAMA_HOST") or HOST_POR_DEFECTO).rstrip("/")
         self.timeout = timeout
+        self._modelo_config = (
+            modelo or os.environ.get("OLLAMA_MODEL") or MODELO_POR_DEFECTO
+        )
+        self._modelo_resuelto: Optional[str] = None
+        self.ultimo_error: Optional[str] = None
+
+    @property
+    def modelo(self) -> str:
+        """Nombre del modelo a usar (resuelto si ya se consultó al servidor)."""
+        return self._modelo_resuelto or self._modelo_config
+
+    def modelos_disponibles(self, timeout: float = 3.0) -> list[str]:
+        """Lista los modelos instalados; vacía si el servidor no responde."""
+        try:
+            respuesta = requests.get(f"{self.host}/api/tags", timeout=timeout)
+            respuesta.raise_for_status()
+            return [m.get("name", "") for m in respuesta.json().get("models", [])]
+        except (requests.RequestException, ValueError):
+            return []
+
+    def resolver_modelo(self, forzar: bool = False) -> Optional[str]:
+        """Devuelve un modelo válido instalado en el servidor."""
+        if self._modelo_resuelto and not forzar:
+            return self._modelo_resuelto
+        disponibles = [m for m in self.modelos_disponibles() if m]
+        if not disponibles:
+            self.ultimo_error = (
+                f"No se pudo conectar con Ollama en {self.host} "
+                "(¿está en ejecución?)"
+            )
+            self._modelo_resuelto = None
+            return None
+        if self._modelo_config in disponibles:
+            self._modelo_resuelto = self._modelo_config
+        else:
+            self._modelo_resuelto = self._elegir_modelo(disponibles)
+        return self._modelo_resuelto
+
+    @staticmethod
+    def _elegir_modelo(disponibles: list[str]) -> str:
+        """Prefiere un instruct general; si solo hay -coder, lo usa igual."""
+        sin_embed = [m for m in disponibles if "embed" not in m.lower()]
+        candidatos = sin_embed or disponibles
+        preferidos = [
+            m for m in candidatos
+            if "qwen" in m.lower() and "instruct" in m.lower() and "coder" not in m.lower()
+        ]
+        qwen = [m for m in candidatos if "qwen" in m.lower()]
+        return (preferidos or qwen or candidatos)[0]
 
     def disponible(self, timeout: float = 1.5) -> bool:
         """Comprueba si el servidor Ollama responde sin bloquear mucho."""
@@ -72,6 +127,10 @@ class ConjugadorOllama:
         verbo = (verbo or "").strip()
         if not verbo:
             return None
+        self.ultimo_error = None
+        modelo = self.resolver_modelo()
+        if not modelo:
+            return None
         lectura = (lectura or verbo).strip()
         pista = f"Significado aproximado en español: {significado}." if significado else ""
         prompt = (
@@ -82,7 +141,7 @@ class ConjugadorOllama:
             respuesta = requests.post(
                 f"{self.host}/api/generate",
                 json={
-                    "model": self.modelo,
+                    "model": modelo,
                     "prompt": prompt,
                     "stream": False,
                     "format": "json",
@@ -92,11 +151,21 @@ class ConjugadorOllama:
             )
             respuesta.raise_for_status()
             contenido = respuesta.json().get("response", "")
-        except (requests.RequestException, ValueError):
+        except requests.HTTPError as exc:
+            detalle = ""
+            try:
+                detalle = respuesta.json().get("error", "")
+            except (ValueError, AttributeError):
+                detalle = getattr(exc.response, "text", "") or ""
+            self.ultimo_error = f"Ollama respondió {exc.response.status_code}: {detalle}".strip()
+            return None
+        except (requests.RequestException, ValueError) as exc:
+            self.ultimo_error = f"Error de conexión con Ollama: {exc}"
             return None
 
         datos = self._parsear(contenido)
         if datos is None:
+            self.ultimo_error = "La respuesta de Ollama no era JSON válido."
             return None
         return self._normalizar(datos, verbo, lectura)
 
