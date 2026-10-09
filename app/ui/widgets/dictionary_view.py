@@ -143,16 +143,22 @@ class DictionaryView(QWidget):
         pattern = f"%{value}%"
         conditions = []
         params = []
+        search_fields = []
         if value:
             if self.mode.currentText() == "Japonés":
                 kana = _a_hiragana(value)
                 conditions.append("(w.texto LIKE ? OR w.lectura_kana LIKE ? OR w.romaji LIKE ?)")
                 params.extend((pattern, f"%{kana}%", pattern))
+                search_fields = [("w.texto", value), ("w.lectura_kana", kana), ("w.romaji", value)]
             else:
                 conditions.append("(w.significado_en LIKE ? OR w.significado_es LIKE ? OR w.texto LIKE ? OR w.romaji LIKE ?)")
                 params.extend((pattern, pattern, pattern, pattern))
-        else:
-            pass
+                search_fields = [
+                    ("w.significado_en", value),
+                    ("w.significado_es", value),
+                    ("w.texto", value),
+                    ("w.romaji", value),
+                ]
 
         if self.max_chars.value():
             conditions.append("length(w.texto) <= ?")
@@ -186,6 +192,15 @@ class DictionaryView(QWidget):
             "Palabra A→Z": "w.texto ASC, w.lectura_kana ASC",
         }
         order_by = sort_map.get(self.sort_order.currentText(), "h.ultima_vez IS NULL, h.ultima_vez DESC, w.lectura_kana, w.texto")
+        if search_fields:
+            exact = " OR ".join(f"{col} = ?" for col, _ in search_fields)
+            prefix = " OR ".join(f"{col} LIKE ?" for col, _ in search_fields)
+            relevance = f"CASE WHEN {exact} THEN 0 WHEN {prefix} THEN 1 ELSE 2 END"
+            for _, match in search_fields:
+                params.append(match)
+            for _, match in search_fields:
+                params.append(f"{match}%")
+            order_by = f"{relevance}, {order_by}"
         params.append(self._limit)
         rows = self.db_conn.execute(
             f"""
