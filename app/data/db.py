@@ -86,6 +86,30 @@ def _migrate(conn):
         "CREATE INDEX IF NOT EXISTS idx_word_tipo ON word(tipo)"
     )
 
+    # Columnas del módulo de traducción híbrida (se añaden solo si faltan).
+    if _table_exists(conn, "word"):
+        for columna, definicion in (
+            ("matices", "TEXT"),
+            ("revisada", "BOOLEAN DEFAULT 0"),
+            ("actualizado_en", "DATETIME"),
+        ):
+            if not _column_exists(conn, "word", columna):
+                conn.execute(f"ALTER TABLE word ADD COLUMN {columna} {definicion}")
+
+    # Índice para seleccionar pendientes por fuente en los pipelines.
+    if _table_exists(conn, "word"):
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_word_fuente_es ON word(fuente_es)")
+
+    # Consumo mensual de la API de DeepL.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS deepl_uso (
+            fecha TEXT PRIMARY KEY,
+            caracteres INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+
     # Tablas de conjugaciones verbales (bases anteriores a este módulo).
     conn.execute(
         """

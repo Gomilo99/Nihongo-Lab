@@ -11,7 +11,16 @@ CREATE TABLE IF NOT EXISTS word (
     fuente_es TEXT,
     usually_kana BOOLEAN,
     nota TEXT,
+    matices TEXT,                              -- matices culturales/retóricos (Ollama)
+    revisada BOOLEAN DEFAULT 0,                -- revisión humana; protege de sobrescrituras
+    actualizado_en DATETIME,                   -- última traducción o refinamiento
     fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Consumo mensual de la API de DeepL (cuota Free: 500000 caracteres/mes).
+CREATE TABLE IF NOT EXISTS deepl_uso (
+    fecha TEXT PRIMARY KEY,                    -- 'YYYY-MM'
+    caracteres INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS kanji (
@@ -174,6 +183,8 @@ CREATE INDEX IF NOT EXISTS idx_word_tipo ON word(tipo);
 -- frente a las ~200k importadas), mantiene barata la consulta del traductor.
 CREATE INDEX IF NOT EXISTS idx_word_pendiente_traduccion ON word(id)
     WHERE significado_es IS NULL OR significado_es = '';
+-- Selección de pendientes por fuente para los pipelines de traducción híbrida.
+CREATE INDEX IF NOT EXISTS idx_word_fuente_es ON word(fuente_es);
 CREATE INDEX IF NOT EXISTS idx_kanji_caracter ON kanji(caracter);
 CREATE INDEX IF NOT EXISTS idx_word_kanji_kanji_id ON word_kanji(kanji_id);
 CREATE INDEX IF NOT EXISTS idx_conjugacion_verbo_word_id ON conjugacion_verbo(word_id);

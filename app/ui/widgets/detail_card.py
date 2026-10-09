@@ -11,10 +11,11 @@ class DetailCardView(QWidget):
     back_requested = Signal()
     kanji_selected = Signal(int)
 
-    def __init__(self, db_conn, translator_service):
+    def __init__(self, db_conn, translator_service, control_traduccion=None):
         super().__init__()
         self.db_conn = db_conn
         self.translator_service = translator_service
+        self.control_traduccion = control_traduccion
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 20, 30, 20)
@@ -102,6 +103,24 @@ class DetailCardView(QWidget):
         dp_layout.addLayout(list_row)
         dp_layout.addWidget(self.lista_status)
 
+        # Traducción de precisión (DeepL / Ollama), solo en modo local.
+        self.precision_row = QWidget()
+        precision_layout = QHBoxLayout(self.precision_row)
+        precision_layout.setContentsMargins(0, 0, 0, 0)
+        self.btn_retraducir_deepl = QPushButton("Re-traducir (DeepL)")
+        self.btn_retraducir_deepl.clicked.connect(self._retraducir_deepl)
+        self.combo_categoria = QComboBox()
+        self.combo_categoria.addItem("Verbos", "verbos")
+        self.combo_categoria.addItem("Idiomas y expresiones", "idiomas_expresiones")
+        self.combo_categoria.addItem("Culturales", "culturales")
+        self.combo_categoria.addItem("Onomatopeyas", "onomatopeyas")
+        self.btn_refinar_ollama = QPushButton("Refinar (Ollama)")
+        self.btn_refinar_ollama.clicked.connect(self._refinar_ollama)
+        precision_layout.addWidget(self.btn_retraducir_deepl)
+        precision_layout.addWidget(self.combo_categoria)
+        precision_layout.addWidget(self.btn_refinar_ollama)
+        dp_layout.addWidget(self.precision_row)
+
         layout.addWidget(self.details_panel)
 
         # ── Conjugaciones verbales ────────────────────────────────────────
@@ -186,6 +205,7 @@ class DetailCardView(QWidget):
             self.lbl_significado_es.setText(sig_es)
         self.lbl_significado_en.setText(word["significado_en"] or "")
 
+        self._configurar_precision(word["tipo"], word["texto"])
         self._load_tags(word_id)
         self._load_phrases(word_id)
 
@@ -201,6 +221,45 @@ class DetailCardView(QWidget):
     def update_translation(self, word_id, translation):
         if getattr(self, "_word_id", None) == word_id:
             self.lbl_significado_es.setText(translation)
+
+    def _configurar_precision(self, tipo, texto):
+        """Ajusta los controles de precisión al tipo de palabra cargada."""
+        disponible = self.control_traduccion is not None
+        self.precision_row.setVisible(disponible)
+        self.btn_retraducir_deepl.setEnabled(disponible)
+        self.btn_refinar_ollama.setEnabled(disponible)
+        if not disponible:
+            return
+        categoria = self._categoria_sugerida(tipo, texto)
+        indice = self.combo_categoria.findData(categoria)
+        if indice >= 0:
+            self.combo_categoria.setCurrentIndex(indice)
+
+    @staticmethod
+    def _categoria_sugerida(tipo, texto):
+        tipo = (tipo or "").lower()
+        if tipo.startswith("v"):
+            return "verbos"
+        if tipo.startswith(("exp", "int")) or "expres" in tipo:
+            return "idiomas_expresiones"
+        if texto and all("\u30a0" <= c <= "\u30ff" for c in texto):
+            return "onomatopeyas"
+        return "culturales"
+
+    def _retraducir_deepl(self):
+        word_id = getattr(self, "_word_id", None)
+        if word_id is None or not self.control_traduccion:
+            return
+        self.lbl_significado_es.setText("Re-traduciendo con DeepL…")
+        self.control_traduccion.lanzar_retranslate_deepl(word_id)
+
+    def _refinar_ollama(self):
+        word_id = getattr(self, "_word_id", None)
+        if word_id is None or not self.control_traduccion:
+            return
+        categoria = self.combo_categoria.currentData() or "culturales"
+        self.lbl_significado_es.setText("Refinando con Ollama…")
+        self.control_traduccion.lanzar_retranslate_ollama(word_id, categoria)
 
     def _load_phrases(self, word_id):
         self.phrases_list.clear()

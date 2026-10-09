@@ -1,0 +1,192 @@
+"""Re-traducción de precisión con DeepL (API Free, opcional).
+
+Solo debe usarse para re-traducciones manuales bajo demanda o para el lote
+prioritario de expresiones de frecuencia alta (JLPT N5/N4). Controla la cuota
+mensual de 500.000 caracteres guardando el consumo por mes en ``deepl_uso``.
+
+La librería ``deepl`` se importa de forma diferida; para las pruebas se puede
+inyectar ``traducir_fn`` (``texto -> texto``).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from datetime import datetime
+from typing import Callable
+
+from app.services.traduccion_comun import guardar_traduccion
+
+LIMITE_MENSUAL_GRATIS = 500_000
+
+TraducirFn = Callable[[str], str]
+
+
+class ErrorCuotaDeepL(Exception):
+    """La cuota mensual de DeepL se ha agotado."""
+
+
+class ErrorDeepL(Exception):
+    """Fallo de red, autorización o servidor al consultar DeepL."""
+
+
+class TraductorDeepL:
+    """Traduce un texto EN→ES con DeepL controlando la cuota mensual."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        traducir_fn: TraducirFn | None = None,
+        clave: str | None = None,
+        limite_mensual: int = LIMITE_MENSUAL_GRATIS,
+        reintentos: int = 3,
+    ) -> None:
+        self.conn = conn
+        self._traducir_fn = traducir_fn
+        self.clave = clave
+        self.limite_mensual = limite_mensual
+        self.reintentos = max(1, reintentos)
+        self.ultimo_error = ""
+        self._cliente = None
+
+    # ── Cuota ────────────────────────────────────────────────────────────
+    def mes_actual(self) -> str:
+        return datetime.now().strftime("%Y-%m")
+
+    def caracteres_usados(self, mes: str | None = None) -> int:
+        fila = self.conn.execute(
+            "SELECT caracteres FROM deepl_uso WHERE fecha = ?",
+            (mes or self.mes_actual(),),
+        ).fetchone()
+        return int(fila[0]) if fila else 0
+
+    def caracteres_restantes(self) -> int:
+        return max(0, self.limite_mensual - self.caracteres_usados())
+
+    def _registrar_consumo(self, caracteres: int) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO deepl_uso (fecha, caracteres) VALUES (?, ?)
+            ON CONFLICT(fecha) DO UPDATE
+                SET caracteres = caracteres + excluded.caracteres
+            """,
+            (self.mes_actual(), caracteres),
+        )
+
+    # ── Cliente ──────────────────────────────────────────────────────────
+    def disponible(self) -> bool:
+        """True si hay un traductor inyectado o si la librería ``deepl`` está."""
+        if self._traducir_fn is not None:
+            return True
+        try:
+            import deepl  # noqa: F401
+
+            return bool(self.clave or _clave_entorno())
+        except Exception:
+            return False
+
+    def _obtener_cliente(self):
+        if self._cliente is not None:
+            return self._cliente
+        import deepl
+
+        clave = self.clave or _clave_entorno()
+        if not clave:
+            raise ErrorDeepL("Falta la clave de API de DeepL.")
+        self._cliente = deepl.Translator(clave)
+        return self._cliente
+
+    def _traducir(self, texto: str) -> str:
+        if self._traducir_fn is not None:
+            return str(self._traducir_fn(texto))
+
+        import deepl
+
+        ultimo: Exception | None = None
+        for intento in range(self.reintentos):
+            try:
+                cliente = self._obtener_cliente()
+                resultado = cliente.translate_text(
+                    texto, source_lang="EN", target_lang="ES"
+                )
+                return getattr(resultado, "text", "") or ""
+            except deepl.QuotaExceededException as exc:
+                raise ErrorCuotaDeepL(str(exc)) from exc
+            except deepl.AuthorizationException as exc:
+                raise ErrorDeepL(str(exc)) from exc
+            except Exception as exc:
+                ultimo = exc
+                if intento < self.reintentos - 1:
+                    time.sleep(2**intento)
+        raise ErrorDeepL(f"No se pudo traducir con DeepL: {ultimo}")
+
+    # ── API pública ──────────────────────────────────────────────────────
+    def retraducir_palabra(self, word_id: int) -> bool:
+        """Re-traduce una palabra desde su glosa inglesa. False si no procede."""
+        self.ultimo_error = ""
+        fila = self.conn.execute(
+            "SELECT significado_en FROM word WHERE id = ?", (word_id,)
+        ).fetchone()
+        if fila is None or not fila[0]:
+            self.ultimo_error = "La palabra no tiene glosa en inglés para traducir."
+            return False
+        texto = str(fila[0])
+
+        if len(texto) > self.caracteres_restantes():
+            self.ultimo_error = (
+                "Cuota de DeepL agotada este mes "
+                f"({self.caracteres_usados()}/{self.limite_mensual} caracteres)."
+            )
+            return False
+
+        try:
+            traduccion = self._traducir(texto)
+        except ErrorCuotaDeepL:
+            self.ultimo_error = "DeepL informó que la cuota se agotó."
+            return False
+        except ErrorDeepL as exc:
+            self.ultimo_error = str(exc)
+            return False
+
+        if not traduccion:
+            self.ultimo_error = "DeepL devolvió una traducción vacía."
+            return False
+
+        self._registrar_consumo(len(texto))
+        guardado = guardar_traduccion(self.conn, word_id, traduccion, "deepl")
+        self.conn.commit()
+        return guardado
+
+    def retraducir_lote_prioritario(self, limite: int = 50) -> int:
+        """Re-traduce expresiones N5/N4, el lote de mayor prioridad."""
+        filas = self.conn.execute(
+            """
+            SELECT id FROM word
+            WHERE jlpt IN (5, 4)
+              AND tipo LIKE '%exp%'
+              AND significado_en IS NOT NULL AND significado_en != ''
+              AND COALESCE(revisada, 0) = 0
+              AND (fuente_es IS NULL OR fuente_es != 'manual')
+            ORDER BY id
+            LIMIT ?
+            """,
+            (limite,),
+        ).fetchall()
+        total = 0
+        for (word_id,) in filas:
+            if self.caracteres_restantes() <= 0:
+                self.ultimo_error = "Cuota de DeepL agotada este mes."
+                break
+            if self.retraducir_palabra(word_id):
+                total += 1
+        return total
+
+
+def _clave_entorno() -> str:
+    import os
+
+    return (
+        os.environ.get("DEEPL_AUTH_KEY")
+        or os.environ.get("DEEPL_API_KEY")
+        or ""
+    )

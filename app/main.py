@@ -21,23 +21,29 @@ def main():
     init_db()
     db_conn = get_connection()
 
-    # El servicio de traducción usa red/Argos; no existe en la versión cliente.
+    # Los servicios de traducción usan red/modelos; no existen en modo cliente.
     translator = None
+    control_traduccion = None
     if not en_modo_cliente():
         from app.services.traduccion import TraductorFondo
+        from app.services.control_traduccion import ControlTraduccion
+
         translator = TraductorFondo(str(get_db_path()))
         translator.iniciar()
+        control_traduccion = ControlTraduccion(db_conn, str(get_db_path()))
 
     # Iniciar UI
     app = QApplication(sys.argv)
     
-    window = MainWindow(db_conn, translator)
+    window = MainWindow(db_conn, translator, control_traduccion)
     window.show()
     
     # Loop principal
     exit_code = app.exec()
     
     # Limpieza
+    if control_traduccion is not None:
+        control_traduccion.cancelar()
     if translator is not None:
         translator.detener()
     db_conn.close()

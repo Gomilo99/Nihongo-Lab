@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
                                QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea,
-                               QApplication)
+                               QPushButton, QApplication)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 
@@ -17,10 +17,11 @@ from app.data.db import registrar_palabra_consultada
 from app.entorno import en_modo_cliente
 
 class MainWindow(QMainWindow):
-    def __init__(self, db_conn, translator_service):
+    def __init__(self, db_conn, translator_service, control_traduccion=None):
         super().__init__()
         self.db_conn = db_conn
         self.translator_service = translator_service
+        self.control_traduccion = control_traduccion
         self.modo_cliente = en_modo_cliente()
         # "auto" sigue el modo claro/oscuro del sistema operativo.
         self.current_theme = leer_ajuste("tema", "auto") or "auto"
@@ -52,7 +53,7 @@ class MainWindow(QMainWindow):
         self.randomizer_view = RandomizerView(self.db_conn)
         self.randomizer_view.word_selected.connect(self.show_word_detail)
         
-        self.detail_view = DetailCardView(self.db_conn, self.translator_service)
+        self.detail_view = DetailCardView(self.db_conn, self.translator_service, self.control_traduccion)
         self.detail_view.back_requested.connect(self._go_back)
         self.detail_view.kanji_selected.connect(self.show_kanji)
         self.detail_scroll = QScrollArea()
@@ -77,6 +78,10 @@ class MainWindow(QMainWindow):
             self.translator_service.progreso.connect(self._translation_progress)
             self.translator_service.error.connect(self._translation_error)
             self.translator_service.traduccion_actualizada.connect(self.detail_view.update_translation)
+        if self.control_traduccion:
+            self.control_traduccion.progreso.connect(self._translation_progress)
+            self.control_traduccion.error.connect(self._translation_error)
+            self.control_traduccion.traduccion_actualizada.connect(self.detail_view.update_translation)
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
@@ -147,10 +152,36 @@ class MainWindow(QMainWindow):
         self.translation_status = QLabel("Desactivada")
         layout.addWidget(self.translation_status)
 
+        # --- Traducción híbrida (MarianMT, Ollama, DeepL) ---
+        self.lbl_hibrida = QLabel("Traducción de precisión (japonés → español):")
+        layout.addWidget(self.lbl_hibrida)
+        self.lbl_hibrida_estado = QLabel()
+        self.lbl_hibrida_estado.setWordWrap(True)
+        layout.addWidget(self.lbl_hibrida_estado)
+
+        self.hybrid_actions = QWidget()
+        hybrid_layout = QHBoxLayout(self.hybrid_actions)
+        hybrid_layout.setContentsMargins(0, 0, 0, 0)
+        self.btn_marian = QPushButton("Traducir pendientes (MarianMT)")
+        self.btn_marian.clicked.connect(self._run_marian)
+        hybrid_layout.addWidget(self.btn_marian)
+        self.combo_categoria = QComboBox()
+        self.combo_categoria.addItem("Verbos", "verbos")
+        self.combo_categoria.addItem("Idiomas y expresiones", "idiomas_expresiones")
+        self.combo_categoria.addItem("Culturales", "culturales")
+        self.combo_categoria.addItem("Onomatopeyas", "onomatopeyas")
+        hybrid_layout.addWidget(self.combo_categoria)
+        self.btn_ollama = QPushButton("Refinar lote (Ollama)")
+        self.btn_ollama.clicked.connect(self._run_ollama)
+        hybrid_layout.addWidget(self.btn_ollama)
+        layout.addWidget(self.hybrid_actions)
+        self._actualizar_estado_hibrida()
+
         if self.modo_cliente:
             # Versión cliente: solo datos locales, sin red ni traducción.
             for widget in (self.lbl_traduccion, self.translation_check,
-                           self.translation_progress):
+                           self.translation_progress, self.lbl_hibrida,
+                           self.lbl_hibrida_estado, self.hybrid_actions):
                 widget.setVisible(False)
             self.translation_status.setText(
                 "No disponible en la versión cliente (solo datos locales)."
@@ -180,6 +211,33 @@ class MainWindow(QMainWindow):
 
     def _translation_error(self, message):
         self.translation_status.setText(message)
+
+    def _actualizar_estado_hibrida(self):
+        if not self.control_traduccion:
+            self.lbl_hibrida_estado.setText("Servicios no disponibles.")
+            self.btn_marian.setEnabled(False)
+            self.btn_ollama.setEnabled(False)
+            return
+        try:
+            self.lbl_hibrida_estado.setText(
+                f"{self.control_traduccion.estado_modelos()}  ·  "
+                f"{self.control_traduccion.estado_deepl()}"
+            )
+        except Exception as exc:  # pragma: no cover - defensivo
+            self.lbl_hibrida_estado.setText(f"Estado no disponible: {exc}")
+
+    def _run_marian(self):
+        if self.modo_cliente or not self.control_traduccion:
+            return
+        self.translation_status.setText("Traduciendo pendientes con MarianMT...")
+        self.control_traduccion.lanzar_marianmt()
+
+    def _run_ollama(self):
+        if self.modo_cliente or not self.control_traduccion:
+            return
+        categoria = self.combo_categoria.currentData() or "culturales"
+        self.translation_status.setText(f"Refinando lote «{categoria}» con Ollama...")
+        self.control_traduccion.lanzar_ollama_batch(categoria)
         
     def _on_theme_selected(self, _index):
         tema = self.combo_theme.currentData() or "washi"
