@@ -35,6 +35,7 @@ from app.services.conjugador_ollama import (
     conjugar_con_reintentos,
 )
 from app.services.conjugaciones import es_verbo
+from app.entorno import en_modo_cliente
 from app.services.servicio_conjugacion import ServicioConjugacionVerbal
 from app.ui.styles import active_palette
 
@@ -154,6 +155,9 @@ class PanelConjugacion(QWidget):
         self.btn_ollama = QPushButton("Generar con IA (Ollama)")
         self.btn_ollama.setProperty("class", "ActionBtn")
         self.btn_ollama.clicked.connect(self._consultar_ia)
+        # La versión cliente no usa red: se oculta el respaldo con IA.
+        if en_modo_cliente() or self.servicio.ollama is None:
+            self.btn_ollama.setVisible(False)
         opciones.addWidget(self.btn_ollama)
         cuerpo_layout.addLayout(opciones)
 
@@ -321,7 +325,7 @@ class PanelConjugacion(QWidget):
         self._render()
 
     def _consultar_ia(self):
-        if self._datos is None or self._hilo is not None:
+        if self._datos is None or self._hilo is not None or self.servicio.ollama is None:
             return
         self.btn_ollama.setEnabled(False)
         self.aviso.setText(

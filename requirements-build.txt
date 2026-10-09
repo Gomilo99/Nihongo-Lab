@@ -1,0 +1,2 @@
+# Solo para empaquetar el .exe (desarrollo).
+pyinstaller>=6.11

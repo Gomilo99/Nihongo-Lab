@@ -14,6 +14,7 @@ from app.data.repositorio_conjugaciones import (
     cargar_conjugaciones,
     guardar_conjugaciones,
 )
+from app.entorno import en_modo_cliente
 from app.services.conjugaciones import ConjugadorVerbal
 from app.services.conjugador_ollama import (
     ConjugadorOllama,
@@ -28,9 +29,18 @@ class ServicioConjugacionVerbal:
         self,
         motor: Optional[ConjugadorVerbal] = None,
         ollama: Optional[ConjugadorOllama] = None,
+        permitir_ia: Optional[bool] = None,
     ) -> None:
         self.motor = motor or ConjugadorVerbal()
-        self.ollama = ollama or ConjugadorOllama()
+        if permitir_ia is None:
+            permitir_ia = not en_modo_cliente()
+        self.permitir_ia = permitir_ia
+        if ollama is not None:
+            self.ollama = ollama
+        elif permitir_ia:
+            self.ollama = ConjugadorOllama()
+        else:
+            self.ollama = None
 
     def obtener(
         self,
@@ -52,7 +62,11 @@ class ServicioConjugacionVerbal:
         resultado = self.motor.conjugar(verbo, lectura, tipo, significado)
         datos = resultado.como_diccionario()
 
-        if usar_ollama and (resultado.requiere_ia or not resultado.conjugaciones):
+        if (
+            usar_ollama
+            and self.ollama is not None
+            and (resultado.requiere_ia or not resultado.conjugaciones)
+        ):
             mejorado = conjugar_con_reintentos(
                 self.ollama, verbo, lectura, significado
             )
@@ -72,6 +86,8 @@ class ServicioConjugacionVerbal:
         significado: Optional[str] = None,
     ) -> Optional[dict]:
         """Fuerza el uso de Ollama y guarda el resultado si lo consigue."""
+        if self.ollama is None:
+            return None
         datos = conjugar_con_reintentos(self.ollama, verbo, lectura, significado)
         if not datos:
             return None
@@ -80,4 +96,4 @@ class ServicioConjugacionVerbal:
         return datos
 
     def disponible_ollama(self) -> bool:
-        return self.ollama.disponible()
+        return bool(self.ollama and self.ollama.disponible())

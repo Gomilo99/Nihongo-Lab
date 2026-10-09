@@ -32,6 +32,11 @@ MANIFEST
 *.manifest
 *.spec
 
+# Empaquetado (semilla comprimida y datos locales de la app)
+build_seed/
+ajustes.json
+modo_cliente.flag
+
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt
@@ -179,3 +184,4 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+nihongo_lab.db

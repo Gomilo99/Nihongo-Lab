@@ -1,5 +1,9 @@
+import gzip
+import shutil
 import sqlite3
 from pathlib import Path
+
+from app.entorno import directorio_datos, directorio_recursos
 
 PRAGMAS = (
     ("journal_mode", "WAL"),
@@ -23,8 +27,29 @@ _WORD_DEPENDENTS = {
 
 
 def get_db_path() -> Path:
-    # Base de datos en la carpeta del proyecto por ahora (luego se puede mover a appdata)
-    return Path(__file__).resolve().parent.parent.parent / "nihongo_lab.db"
+    """Ruta de la base escribible (portable junto al .exe o %APPDATA%)."""
+    return directorio_datos() / "nihongo_lab.db"
+
+
+def _copia_semilla(destino: Path) -> bool:
+    """Restaura la base empaquetada si aún no existe la del usuario."""
+    recursos = directorio_recursos()
+    if destino.exists() and destino.stat().st_size > 0:
+        return False
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        semilla_gz = recursos / "nihongo_lab.db.gz"
+        if semilla_gz.exists() and semilla_gz.stat().st_size > 0:
+            with gzip.open(semilla_gz, "rb") as origen, open(destino, "wb") as salida:
+                shutil.copyfileobj(origen, salida)
+            return True
+        semilla = recursos / "nihongo_lab.db"
+        if semilla.exists() and semilla.resolve() != destino.resolve():
+            shutil.copy2(semilla, destino)
+            return True
+    except OSError:
+        pass
+    return False
 
 
 def _apply_pragmas(conn):
@@ -187,6 +212,7 @@ def _dedupe_listas(conn):
 def init_db() -> None:
     """Crea el esquema si hace falta, aplica migraciones y cierra la conexión."""
     db_path = get_db_path()
+    _copia_semilla(db_path)
     schema_path = Path(__file__).parent / "esquema.sql"
 
     conn = sqlite3.connect(db_path, timeout=10)

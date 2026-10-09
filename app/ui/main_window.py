@@ -12,15 +12,18 @@ from app.ui.widgets.kanji_graph import KanjiGraphView
 from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
 from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
+from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
+from app.entorno import en_modo_cliente
 
 class MainWindow(QMainWindow):
     def __init__(self, db_conn, translator_service):
         super().__init__()
         self.db_conn = db_conn
         self.translator_service = translator_service
+        self.modo_cliente = en_modo_cliente()
         # "auto" sigue el modo claro/oscuro del sistema operativo.
-        self.current_theme = "auto"
+        self.current_theme = leer_ajuste("tema", "auto") or "auto"
         self._history = []
         self._current_nav_id = "random"
         
@@ -124,11 +127,17 @@ class MainWindow(QMainWindow):
         self.combo_theme.addItem("Washi (claro)", "washi")
         self.combo_theme.addItem("Sumi (oscuro)", "sumi")
         self.combo_theme.addItem("Sakura (claro rosa)", "sakura")
+        indice_tema = self.combo_theme.findData(self.current_theme)
+        if indice_tema >= 0:
+            self.combo_theme.setCurrentIndex(indice_tema)
         self.combo_theme.currentIndexChanged.connect(self._on_theme_selected)
         layout.addWidget(self.combo_theme)
 
-        layout.addWidget(QLabel("Traducción automática inglés → español:"))
+        self.lbl_traduccion = QLabel("Traducción automática inglés → español:")
+        layout.addWidget(self.lbl_traduccion)
         self.translation_check = QCheckBox("Activar traducción masiva en segundo plano")
+        if not self.modo_cliente:
+            self.translation_check.setChecked(bool(leer_ajuste("traduccion_masiva", False)))
         self.translation_check.toggled.connect(self._toggle_translation)
         layout.addWidget(self.translation_check)
         self.translation_progress = QProgressBar()
@@ -137,11 +146,23 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.translation_progress)
         self.translation_status = QLabel("Desactivada")
         layout.addWidget(self.translation_status)
-        
+
+        if self.modo_cliente:
+            # Versión cliente: solo datos locales, sin red ni traducción.
+            for widget in (self.lbl_traduccion, self.translation_check,
+                           self.translation_progress):
+                widget.setVisible(False)
+            self.translation_status.setText(
+                "No disponible en la versión cliente (solo datos locales)."
+            )
+
         layout.addStretch()
         return w
 
     def _toggle_translation(self, enabled):
+        if self.modo_cliente:
+            return
+        escribir_ajuste("traduccion_masiva", bool(enabled))
         if not self.translator_service:
             self.translation_status.setText("Servicio no disponible")
             return
@@ -161,7 +182,9 @@ class MainWindow(QMainWindow):
         self.translation_status.setText(message)
         
     def _on_theme_selected(self, _index):
-        self.apply_theme(self.combo_theme.currentData() or "washi")
+        tema = self.combo_theme.currentData() or "washi"
+        escribir_ajuste("tema", tema)
+        self.apply_theme(tema)
 
     def _on_system_scheme_changed(self, *_args):
         # Solo reacciona si el tema elegido es "auto".

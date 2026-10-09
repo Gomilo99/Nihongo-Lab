@@ -16,7 +16,10 @@ import os
 import time
 from typing import Optional
 
-import requests
+try:  # La versión cliente no incluye `requests`; el módulo debe seguir importable.
+    import requests
+except ImportError:  # pragma: no cover - build cliente sin red
+    requests = None
 
 from app.services.conjugaciones import METADATOS_FORMAS, _a_romaji
 
@@ -72,6 +75,8 @@ class ConjugadorOllama:
 
     def modelos_disponibles(self, timeout: float = 3.0) -> list[str]:
         """Lista los modelos instalados; vacía si el servidor no responde."""
+        if requests is None:
+            return []
         try:
             respuesta = requests.get(f"{self.host}/api/tags", timeout=timeout)
             respuesta.raise_for_status()
@@ -111,6 +116,8 @@ class ConjugadorOllama:
 
     def disponible(self, timeout: float = 1.5) -> bool:
         """Comprueba si el servidor Ollama responde sin bloquear mucho."""
+        if requests is None:
+            return False
         try:
             respuesta = requests.get(f"{self.host}/api/tags", timeout=timeout)
             return respuesta.status_code == 200
@@ -125,7 +132,7 @@ class ConjugadorOllama:
     ) -> Optional[dict]:
         """Solicita las conjugaciones y devuelve el dict normalizado o None."""
         verbo = (verbo or "").strip()
-        if not verbo:
+        if not verbo or requests is None:
             return None
         self.ultimo_error = None
         modelo = self.resolver_modelo()

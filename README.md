@@ -131,6 +131,54 @@ En la interfaz:
 - `Kanji / Usos` muestra las palabras relacionadas con un kanji.
 - `Listas` mostrará las listas creadas; si está vacío, aún no se ha importado ninguna lista de usuario o JLPT.
 
+## Empaquetar como ejecutable único (.exe)
+
+El empaquetado usa PyInstaller y produce **un solo archivo** portable que ya
+incluye el código, la interfaz, el esquema SQL y una copia comprimida de
+`nihongo_lab.db`. Instala primero la dependencia de empaquetado:
+
+```powershell
+python -m pip install -r requirements-build.txt
+```
+
+Crea el ejecutable completo (con Ollama y traducción automática opcionales):
+
+```powershell
+python scripts\construir_exe.py
+```
+
+Crea la **versión cliente**, que funciona solo con los datos locales, sin red,
+sin Ollama y sin traducción automática:
+
+```powershell
+python scripts\construir_exe.py --cliente
+```
+
+El resultado queda en:
+
+```text
+dist\Nihongo Lab.exe           Versión completa
+dist\Nihongo Lab Cliente.exe   Versión cliente (solo local)
+```
+
+Opciones útiles:
+
+```powershell
+python scripts\construir_exe.py --consola   # muestra la consola para diagnosticar
+python scripts\construir_exe.py --sin-db    # no incluye la base de datos
+```
+
+### Dónde se guardan los datos y los ajustes
+
+En el primer arranque, el ejecutable restaura `nihongo_lab.db` junto a sí mismo
+(y también el archivo de ajustes `ajustes.json`). Si la carpeta del ejecutable
+no permite escritura, usa `%APPDATA%\NihongoLab`. Así, los cambios que hagas
+(tema visual, frases, listas, etiquetas, traducciones) se conservan entre
+ejecuciones y podrás compartir el `.exe` sin perder nada.
+
+La configuración que modifiques (por ejemplo el tema en `Ajustes`) se guarda en
+`ajustes.json` y se vuelve a aplicar automáticamente al abrir la aplicación.
+
 ## Desarrollo y comprobaciones
 
 Compilar todos los módulos:
