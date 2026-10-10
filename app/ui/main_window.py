@@ -177,6 +177,21 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.hybrid_actions)
         self._actualizar_estado_hibrida()
 
+        # ── Acerca de y fuentes ──────────────────────────────────────────
+        layout.addWidget(QLabel("Acerca de y fuentes:"))
+        self.lbl_acerca = QLabel()
+        self.lbl_acerca.setWordWrap(True)
+        self.lbl_acerca.setProperty("class", "Secondary")
+        self.lbl_acerca.setText(
+            "JMdict (diccionario base) · KANJIDIC2 — Electronic Dictionaries "
+            "Research Group, CC BY-SA. "
+            "Wikcionario (volcado offline kaikki.org/wiktextract) — CC BY-SA 3.0; "
+            "de ahí salen las definiciones en español de la ingesta local. "
+            "Tatoeba — frases con licencia CC BY 2.0 FR. "
+            "MarianMT, Ollama y DeepL son servicios de traducción opcionales."
+        )
+        layout.addWidget(self.lbl_acerca)
+
         if self.modo_cliente:
             # Versión cliente: solo datos locales, sin red ni traducción.
             for widget in (self.lbl_traduccion, self.translation_check,
