@@ -7,6 +7,9 @@ class Sidebar(QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("Sidebar")
+        # Sin este atributo, Qt no pinta el background del QSS en subclases
+        # propias de QWidget y el fondo acaba cayendo en la paleta del sistema.
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedWidth(220)
         self._collapsed = False
         

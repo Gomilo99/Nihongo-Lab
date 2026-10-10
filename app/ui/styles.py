@@ -34,8 +34,60 @@ THEMES = {
         "accent_hover": "#E91E63",
         "border": "#F8BBD0",          # Rosa pálido
         "kanji_grid": "#F8BBD0"
+    },
+    "matcha": {
+        "bg_main": "#F4F7F0",         # Verde té muy claro
+        "bg_card": "#FFFFFF",
+        "bg_vocab": "#E7F0E0",
+        "bg_sidebar": "#E3EDDB",
+        "text_main": "#26301F",       # Verde casi negro
+        "text_secondary": "#55604A",
+        "accent": "#4C8B3B",          # Verde matcha
+        "accent_hover": "#3A6E2C",
+        "border": "#CFDCC4",
+        "kanji_grid": "#CFDCC4"
+    },
+    "umi": {
+        "bg_main": "#141A24",         # Azul noche
+        "bg_card": "#1C2430",
+        "bg_vocab": "#18202B",
+        "bg_sidebar": "#0F141C",
+        "text_main": "#E8EDF5",       # Blanco azulado
+        "text_secondary": "#97A3B6",
+        "accent": "#4C9AFF",          # Azul eléctrico
+        "accent_hover": "#6FB4FF",
+        "border": "#2A3444",
+        "kanji_grid": "#38455A"
+    },
+    "momiji": {
+        "bg_main": "#FFF7F0",         # Crema cálida de otoño
+        "bg_card": "#FFFFFF",
+        "bg_vocab": "#FCE9DC",
+        "bg_sidebar": "#FAE7D8",
+        "text_main": "#4A2F1E",       # Marrón hoja seca
+        "text_secondary": "#7A5B44",
+        "accent": "#D9541E",          # Bermellón arce
+        "accent_hover": "#B8410F",
+        "border": "#F0D3BE",
+        "kanji_grid": "#F0D3BE"
+    },
+    "murasaki": {
+        "bg_main": "#F6F4FA",         # Violeta muy claro
+        "bg_card": "#FFFFFF",
+        "bg_vocab": "#EAE5F5",
+        "bg_sidebar": "#E4DEF2",
+        "text_main": "#2E2740",
+        "text_secondary": "#5C5375",
+        "accent": "#6B4E9E",          # Murasaki
+        "accent_hover": "#563C82",
+        "border": "#D6CEE8",
+        "kanji_grid": "#D6CEE8"
     }
 }
+
+# Temas con fondo oscuro: necesitan elementos en color claro (flechas del
+# spinner, placeholders, etc.).
+TEMAS_OSCUROS = {"sumi", "umi"}
 
 from pathlib import Path
 
@@ -100,8 +152,9 @@ def get_stylesheet(theme_name="washi"):
         theme_name if theme_name in THEMES or theme_name == "auto" else _TEMA_CLARO
     )
     assets_dir = Path(__file__).parent / "assets"
-    up_arrow = (assets_dir / ("spin_up_light.svg" if tema == "sumi" else "spin_up_dark.svg")).as_posix()
-    down_arrow = (assets_dir / ("spin_down_light.svg" if tema == "sumi" else "spin_down_dark.svg")).as_posix()
+    oscuro = tema in TEMAS_OSCUROS
+    up_arrow = (assets_dir / ("spin_up_light.svg" if oscuro else "spin_up_dark.svg")).as_posix()
+    down_arrow = (assets_dir / ("spin_down_light.svg" if oscuro else "spin_down_dark.svg")).as_posix()
     
     return f"""
     QMainWindow {{
