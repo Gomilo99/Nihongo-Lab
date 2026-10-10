@@ -4,20 +4,12 @@ jaconv>=0.4.0
 SudachiPy>=0.6.8
 sudachidict-core>=20230927
 requests>=2.31.0
-deep-translator>=1.11.4
-argostranslate>=1.9.6
 tqdm>=4.66.1
 
 # Desarrollo y pruebas
 pytest>=8.0.0
 
-# Opcionales del módulo de traducción híbrida. Instalar solo si se usan:
-# - TraductorMarian (traducción base en local)
-# transformers>=4.40.0
-# torch>=2.2.0
-# sentencepiece>=0.2.0
-# - TraductorDeepL (re-traducción de precisión)
-# deepl>=1.18.0
-
-# Pruebas (opcional, solo desarrollo): python -m pip install pytest
-# pytest>=8.0
+# Extras opcionales (pip install -e .[marian,deepl])
+# [marian] transformers>=4.40.0 torch>=2.2.0 sentencepiece>=0.2.0
+# [deepl] deepl>=1.18.0
+# [ollama] (solo requests, ya incluido)

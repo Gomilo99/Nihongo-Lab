@@ -15,6 +15,7 @@ from app.entorno import directorio_datos
 _POR_DEFECTO: dict = {
     "tema": "auto",
     "traduccion_masiva": False,
+    "deepl_api_key": "",
 }
 
 

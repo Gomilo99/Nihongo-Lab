@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
-                               QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea,
-                               QPushButton, QApplication)
+                                QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea,
+                                QPushButton, QApplication, QLineEdit)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 
@@ -175,6 +175,20 @@ class MainWindow(QMainWindow):
         self.btn_ollama.clicked.connect(self._run_ollama)
         hybrid_layout.addWidget(self.btn_ollama)
         layout.addWidget(self.hybrid_actions)
+
+        # --- DeepL API Key ---
+        layout.addWidget(QLabel("Clave API DeepL (para re-traducción de precisión):"))
+        self.deepl_key_input = QLineEdit()
+        self.deepl_key_input.setPlaceholderText("Pega tu clave DeepL aquí (formato: xxxx:fx)")
+        self.deepl_key_input.setEchoMode(QLineEdit.Password)
+        self.deepl_key_input.setText(leer_ajuste("deepl_api_key", ""))
+        self.deepl_key_input.textChanged.connect(lambda t: escribir_ajuste("deepl_api_key", t))
+        layout.addWidget(self.deepl_key_input)
+        self.btn_show_deepl = QPushButton("Mostrar")
+        self.btn_show_deepl.setCheckable(True)
+        self.btn_show_deepl.toggled.connect(lambda checked: self.deepl_key_input.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password))
+        layout.addWidget(self.btn_show_deepl)
+
         self._actualizar_estado_hibrida()
 
         # ── Acerca de y fuentes ──────────────────────────────────────────
@@ -196,7 +210,8 @@ class MainWindow(QMainWindow):
             # Versión cliente: solo datos locales, sin red ni traducción.
             for widget in (self.lbl_traduccion, self.translation_check,
                            self.translation_progress, self.lbl_hibrida,
-                           self.lbl_hibrida_estado, self.hybrid_actions):
+                           self.lbl_hibrida_estado, self.hybrid_actions,
+                           self.deepl_key_input, self.btn_show_deepl):
                 widget.setVisible(False)
             self.translation_status.setText(
                 "No disponible en la versión cliente (solo datos locales)."

@@ -1,8 +1,11 @@
 """Controlador único de los pipelines de traducción híbrida.
 
 Coordina ``TraductorMarian``, ``RefinadorOllama`` y ``TraductorDeepL`` y expone
-la API que consume la interfaz (``app/ui``). Convive con ``TraductorFondo``
-(Argos/deep-translator) sin reemplazarlo.
+la API que consume la interfaz (``app/ui``).
+
+- MarianMT: traducción base rápida inglés → español (offline, opcional).
+- Ollama: refinamiento de matices por categorías (local, opcional).
+- DeepL: re-traducción de precisión bajo demanda (API Free, opcional).
 
 Los métodos directos son síncronos y emiten señales Qt de progreso; para no
 bloquear la interfaz se ofrecen envoltorios ``lanzar_*`` que los ejecutan en un
@@ -18,6 +21,7 @@ from typing import Callable
 from PySide6.QtCore import QObject, Signal
 
 from app.entorno import en_modo_cliente
+from app.data.db import get_db_path
 from app.services.refinador_ollama import RefinadorOllama
 from app.services.traduccion_deepl import TraductorDeepL
 from app.services.traduccion_marian import TraductorMarian
@@ -64,7 +68,11 @@ class ControlTraduccion(QObject):
             self.error.emit(f"DeepL: {exc}")
             return False
         if resultado:
-            self._emitir_actualizada(word_id)
+            fila = self.db_conn.execute(
+                "SELECT significado_es FROM word WHERE id = ?", (word_id,)
+            ).fetchone()
+            if fila is not None:
+                self._emitir_actualizada(word_id, fila[0] or "")
         elif getattr(self.deepl, "ultimo_error", ""):
             self.error.emit(self.deepl.ultimo_error)
         return resultado
@@ -79,8 +87,57 @@ class ControlTraduccion(QObject):
             self.error.emit(f"Ollama: {exc}")
             return False
         if resultado:
-            self._emitir_actualizada(word_id)
+            fila = self.db_conn.execute(
+                "SELECT significado_es FROM word WHERE id = ?", (word_id,)
+            ).fetchone()
+            if fila is not None:
+                self._emitir_actualizada(word_id, fila[0] or "")
         return resultado
+
+    def traducir_prioritaria(self, word_id: int, texto_en: str) -> None:
+        """Traduce una glosa inglesa a español con MarianMT (rápido, offline).
+
+        Se ejecuta en un hilo aparte para no bloquear la UI y emite
+        ``traduccion_actualizada`` cuando termina.
+        """
+        if not self._permitido() or not texto_en:
+            return
+        if not self.marian.disponible():
+            self.error.emit("MarianMT no está instalado (faltan transformers/torch).")
+            return
+        db_path = self.db_path or str(get_db_path())
+
+        def _worker(db_path=db_path):
+            from app.data.db import get_connection
+            from app.services.traduccion_comun import guardar_traduccion
+            conn = get_connection(db_path)
+            try:
+                # Usa el método interno de MarianMT con caché (necesita conexión propia)
+                marian_local = TraductorMarian(conn)
+                # Copiar el callback de progreso/error si existe
+                marian_local.callback_progreso = self.marian.callback_progreso
+                marian_local.callback_error = self.marian.callback_error
+                # Si teníamos función de traducción inyectada, usarla
+                if self.marian._traducir_fn is not None:
+                    marian_local._traducir_fn = self.marian._traducir_fn
+                traduccion = marian_local._traducir_con_cache([texto_en])[0]
+            except Exception as exc:
+                self.error.emit(f"MarianMT: {exc}")
+                conn.close()
+                return
+            if not traduccion:
+                conn.close()
+                return
+            try:
+                if guardar_traduccion(conn, word_id, traduccion, "marianmt"):
+                    conn.commit()
+                    self._emitir_actualizada(word_id, traduccion)
+            finally:
+                conn.close()
+
+        hilo = threading.Thread(target=_worker, daemon=True)
+        self._hilos.append(hilo)
+        hilo.start()
 
     # ── Trabajos por lotes ───────────────────────────────────────────────
     def run_marianmt_pipeline(self, limite: int = 1000) -> int:
@@ -169,9 +226,5 @@ class ControlTraduccion(QObject):
     def _emitir_progreso(self, hecho: int, total: int) -> None:
         self.progreso.emit(hecho, total)
 
-    def _emitir_actualizada(self, word_id: int) -> None:
-        fila = self.db_conn.execute(
-            "SELECT significado_es FROM word WHERE id = ?", (word_id,)
-        ).fetchone()
-        if fila is not None:
-            self.traduccion_actualizada.emit(word_id, fila[0] or "")
+    def _emitir_actualizada(self, word_id: int, traduccion: str) -> None:
+        self.traduccion_actualizada.emit(word_id, traduccion)

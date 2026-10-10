@@ -74,6 +74,9 @@ class TraductorDeepL:
         )
 
     # ── Cliente ──────────────────────────────────────────────────────────
+    def _obtener_clave(self) -> str:
+        return self.clave or _clave_entorno() or _clave_ajustes()
+
     def disponible(self) -> bool:
         """True si hay un traductor inyectado o si la librería ``deepl`` está."""
         if self._traducir_fn is not None:
@@ -81,7 +84,7 @@ class TraductorDeepL:
         try:
             import deepl  # noqa: F401
 
-            return bool(self.clave or _clave_entorno())
+            return bool(self._obtener_clave())
         except Exception:
             return False
 
@@ -90,9 +93,9 @@ class TraductorDeepL:
             return self._cliente
         import deepl
 
-        clave = self.clave or _clave_entorno()
+        clave = self._obtener_clave()
         if not clave:
-            raise ErrorDeepL("Falta la clave de API de DeepL.")
+            raise ErrorDeepL("Falta la clave de API de DeepL. Configúrala en Ajustes o variable DEEPL_AUTH_KEY.")
         self._cliente = deepl.Translator(clave)
         return self._cliente
 
@@ -190,3 +193,11 @@ def _clave_entorno() -> str:
         or os.environ.get("DEEPL_API_KEY")
         or ""
     )
+
+
+def _clave_ajustes() -> str:
+    try:
+        from app.ajustes import leer_ajuste
+        return leer_ajuste("deepl_api_key", "") or ""
+    except Exception:
+        return ""

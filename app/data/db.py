@@ -60,8 +60,9 @@ def _apply_pragmas(conn):
             pass
 
 
-def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_db_path(), timeout=10)
+def get_connection(db_path: str | None = None) -> sqlite3.Connection:
+    path = db_path or get_db_path()
+    conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
     _apply_pragmas(conn)
     return conn
