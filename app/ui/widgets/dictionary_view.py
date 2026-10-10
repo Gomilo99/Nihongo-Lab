@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.db import registrar_palabra_consultada
+from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, WordCardDelegate
 
 
@@ -92,6 +93,11 @@ class DictionaryView(QWidget):
         toolbar.addWidget(self.mode)
         toolbar.addWidget(self.search, 1)
 
+        self.btn_nueva_palabra = QPushButton("＋ Nueva palabra")
+        self.btn_nueva_palabra.setToolTip("Crear nueva palabra (Ctrl+N)")
+        self.btn_nueva_palabra.clicked.connect(self._nueva_palabra)
+        toolbar.addWidget(self.btn_nueva_palabra)
+
         self.sort_order = QComboBox()
         self.sort_order.addItems(["Recientes primero", "Lectura A→Z", "Nivel JLPT (N5→N1)", "Nivel JLPT (N1→N5)", "Palabra A→Z"])
         self.sort_order.currentTextChanged.connect(lambda: self.refresh(self.search.text()))
@@ -136,6 +142,13 @@ class DictionaryView(QWidget):
         layout.addWidget(title)
         layout.addWidget(subtitle)
         layout.addWidget(splitter, 1)
+
+        # Atajo Ctrl+N para nueva palabra
+        from PySide6.QtGui import QShortcut, QKeySequence
+        shortcut_nuevo = QShortcut(QKeySequence("Ctrl+N"), self)
+        shortcut_nuevo.setContext(Qt.WidgetWithChildrenShortcut)
+        shortcut_nuevo.activated.connect(self._nueva_palabra)
+
         self.refresh()
 
     def refresh(self, text=""):
@@ -232,6 +245,22 @@ class DictionaryView(QWidget):
     def _show_more(self):
         self._limit += 500
         self.refresh(self.search.text())
+
+    def _nueva_palabra(self):
+        dialog = AddWordDialog(self.db_conn, self)
+        dialog.palabra_guardada.connect(self._on_palabra_guardada)
+        dialog.exec()
+
+    def _on_palabra_guardada(self, word_id: int):
+        # Recargar resultados para mostrar la nueva palabra
+        self.refresh(self.search.text())
+        # Seleccionar la nueva palabra en la lista
+        for i in range(self.results.count()):
+            item = self.results.item(i)
+            if item.data(Qt.UserRole) == word_id:
+                self.results.setCurrentItem(item)
+                self._show_selected(item)
+                break
 
     def _show_selected(self, item):
         word_id = item.data(Qt.UserRole)
