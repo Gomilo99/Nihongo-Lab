@@ -11,10 +11,9 @@ class DetailCardView(QWidget):
     back_requested = Signal()
     kanji_selected = Signal(int)
 
-    def __init__(self, db_conn, translator_service, control_traduccion=None):
+    def __init__(self, db_conn, control_traduccion=None):
         super().__init__()
         self.db_conn = db_conn
-        self.translator_service = translator_service
         self.control_traduccion = control_traduccion
 
         layout = QVBoxLayout(self)
@@ -197,10 +196,8 @@ class DetailCardView(QWidget):
         sig_es = word["significado_es"]
         if not sig_es:
             self.lbl_significado_es.setText("Traduciendo…")
-            if self.translator_service:
-                self.translator_service.solicitar_traduccion_prioritaria(
-                    word_id, word["significado_en"]
-                )
+            if self.control_traduccion and word["significado_en"]:
+                self.control_traduccion.traducir_prioritaria(word_id, word["significado_en"])
         else:
             self.lbl_significado_es.setText(sig_es)
         self.lbl_significado_en.setText(word["significado_en"] or "")

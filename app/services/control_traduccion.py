@@ -140,13 +140,17 @@ class ControlTraduccion(QObject):
         hilo.start()
 
     # ── Trabajos por lotes ───────────────────────────────────────────────
-    def run_marianmt_pipeline(self, limite: int = 1000) -> int:
-        """Traduce las glosas pendientes con MarianMT y devuelve el total."""
+    def run_marianmt_pipeline(self, limite: int = 0) -> int:
+        """Traduce las glosas pendientes con MarianMT y devuelve el total.
+
+        ``limite=0`` (por defecto) significa sin límite.
+        """
         if not self._permitido():
             return 0
         self._reiniciar_cancelacion()
         try:
-            return self.marian.traducir_pendientes(limite=limite)
+            # limite=0 -> sin límite (pasar None a MarianMT)
+            return self.marian.traducir_pendientes(limite=limite if limite > 0 else 0)
         except Exception as exc:
             self.error.emit(f"MarianMT: {exc}")
             return 0

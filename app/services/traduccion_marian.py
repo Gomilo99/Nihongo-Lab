@@ -144,16 +144,20 @@ class TraductorMarian:
 
     # ── API pública ──────────────────────────────────────────────────────
     def traducir_pendientes(
-        self, limite: int = 1000, tamano_lote: int | None = None
+        self, limite: int = 0, tamano_lote: int | None = None
     ) -> int:
-        """Traduce las glosas inglesas pendientes y devuelve cuántas guardó."""
+        """Traduce las glosas inglesas pendientes y devuelve cuántas guardó.
+
+        ``limite=0`` (por defecto) significa sin límite.
+        """
         if not self.disponible():
             self._emitir_error(
                 "MarianMT no está instalado (faltan transformers/torch)."
             )
             return 0
         lote = tamano_lote or self.tamano_lote
-        filas = self._pendientes(limite)
+        # limite=0 -> sin límite (pasar -1 a SQLite para no limitar)
+        filas = self._pendientes(limite if limite > 0 else -1)
         total = len(filas)
         if total == 0:
             return 0
