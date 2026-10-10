@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         self.randomizer_view = RandomizerView(self.db_conn)
         self.randomizer_view.word_selected.connect(self.show_word_detail)
         
-        self.detail_view = DetailCardView(self.db_conn, self.translator_service, self.control_traduccion)
+        self.detail_view = DetailCardView(self.db_conn, self.control_traduccion)
         self.detail_view.back_requested.connect(self._go_back)
         self.detail_view.kanji_selected.connect(self.show_kanji)
         self.detail_scroll = QScrollArea()
@@ -282,7 +282,20 @@ class MainWindow(QMainWindow):
     def apply_theme(self, theme_name):
         self.current_theme = theme_name
         self.setStyleSheet(get_stylesheet(theme_name))
-        background = QColor(active_palette()["bg_main"])
+        colores = active_palette()
+        background = QColor(colores["bg_main"])
+        texto = QColor(colores["text_main"])
+        # Paleta global: cualquier QWidget sin regla de fondo en el QSS cae en
+        # palette().window(). Sin esto hereda la paleta del sistema y en Windows
+        # en modo oscuro se ve negro aunque el tema elegido sea claro.
+        app = QApplication.instance()
+        if app is not None:
+            paleta_app = app.palette()
+            paleta_app.setColor(QPalette.Window, background)
+            paleta_app.setColor(QPalette.Base, background)
+            paleta_app.setColor(QPalette.WindowText, texto)
+            paleta_app.setColor(QPalette.Text, texto)
+            app.setPalette(paleta_app)
         for widget in (self.centralWidget(), self.stacked_views, self.detail_scroll):
             palette = widget.palette()
             palette.setColor(QPalette.Window, background)

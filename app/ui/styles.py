@@ -108,8 +108,10 @@ def get_stylesheet(theme_name="washi"):
         background-color: {t['bg_main']};
     }}
 
-    #MainContent, QStackedWidget, QScrollArea, QScrollArea > QWidget,
-    QAbstractScrollArea::viewport {{
+    /* OJO: QAbstractScrollArea::setWidget() reparenta la página al viewport,
+       por lo que "QScrollArea > QWidget" nunca casa. Hay que bajar un nivel más. */
+    #MainContent, QStackedWidget, QScrollArea, QStackedWidget > QWidget,
+    QAbstractScrollArea > QWidget > QWidget, QAbstractScrollArea::viewport {{
         background-color: {t['bg_main']};
         color: {t['text_main']};
         border: none;
