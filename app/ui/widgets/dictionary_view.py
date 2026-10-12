@@ -93,10 +93,11 @@ class DictionaryView(QWidget):
         toolbar.addWidget(self.mode)
         toolbar.addWidget(self.search, 1)
 
-        self.btn_nueva_palabra = QPushButton("＋ Nueva palabra")
-        self.btn_nueva_palabra.setToolTip("Crear nueva palabra (Ctrl+N)")
-        self.btn_nueva_palabra.clicked.connect(self._nueva_palabra)
-        toolbar.addWidget(self.btn_nueva_palabra)
+        self.btn_editar_palabra = QPushButton("Editar seleccionada")
+        self.btn_editar_palabra.setToolTip("Editar palabra seleccionada (Ctrl+E)")
+        self.btn_editar_palabra.clicked.connect(self._editar_seleccionada)
+        self.btn_editar_palabra.setEnabled(False)
+        toolbar.addWidget(self.btn_editar_palabra)
 
         self.sort_order = QComboBox()
         self.sort_order.addItems(["Recientes primero", "Lectura A→Z", "Nivel JLPT (N5→N1)", "Nivel JLPT (N1→N5)", "Palabra A→Z"])
@@ -143,11 +144,11 @@ class DictionaryView(QWidget):
         layout.addWidget(subtitle)
         layout.addWidget(splitter, 1)
 
-        # Atajo Ctrl+N para nueva palabra
+        # Atajo Ctrl+E para editar
         from PySide6.QtGui import QShortcut, QKeySequence
-        shortcut_nuevo = QShortcut(QKeySequence("Ctrl+N"), self)
-        shortcut_nuevo.setContext(Qt.WidgetWithChildrenShortcut)
-        shortcut_nuevo.activated.connect(self._nueva_palabra)
+        shortcut_editar = QShortcut(QKeySequence("Ctrl+E"), self)
+        shortcut_editar.setContext(Qt.WidgetWithChildrenShortcut)
+        shortcut_editar.activated.connect(self._editar_seleccionada)
 
         self.refresh()
 
@@ -246,8 +247,13 @@ class DictionaryView(QWidget):
         self._limit += 500
         self.refresh(self.search.text())
 
-    def _nueva_palabra(self):
+    def _editar_seleccionada(self):
+        item = self.results.currentItem()
+        if not item:
+            return
+        word_id = item.data(Qt.UserRole)
         dialog = AddWordDialog(self.db_conn, self)
+        dialog.cargar_para_editar(word_id)
         dialog.palabra_guardada.connect(self._on_palabra_guardada)
         dialog.exec()
 
@@ -267,6 +273,8 @@ class DictionaryView(QWidget):
         row = self._rows.get(word_id)
         if row:
             self.detail.show_row(row)
+        # Habilitar botón editar cuando hay selección
+        self.btn_editar_palabra.setEnabled(item is not None)
 
     def _open_selected(self, item):
         word_id = item.data(Qt.UserRole)
