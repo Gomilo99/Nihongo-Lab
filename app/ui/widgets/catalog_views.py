@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from app.data.db import registrar_palabra_consultada
+from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, KanjiCardDelegate, WordCardDelegate
 from app.ui.widgets.kanji_edit_dialog import KanjiEditDialog
 
 
