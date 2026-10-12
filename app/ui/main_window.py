@@ -12,6 +12,7 @@ from app.ui.widgets.kanji_graph import KanjiGraphView
 from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
 from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
+from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
 from app.entorno import en_modo_cliente
@@ -56,6 +57,7 @@ class MainWindow(QMainWindow):
         self.detail_view = DetailCardView(self.db_conn, self.control_traduccion)
         self.detail_view.back_requested.connect(self._go_back)
         self.detail_view.kanji_selected.connect(self.show_kanji)
+        self.detail_view.edit_requested.connect(self._editar_palabra_desde_detalle)
         self.detail_scroll = QScrollArea()
         self.detail_scroll.setWidgetResizable(True)
         self.detail_scroll.setFrameShape(QScrollArea.NoFrame)
@@ -64,6 +66,7 @@ class MainWindow(QMainWindow):
         self.kanji_view = KanjiGraphView(self.db_conn)
         self.kanji_view.word_selected.connect(self.show_word_detail)
         self.kanji_view.back_requested.connect(self._go_back)
+        self.kanji_view.edit_requested.connect(self._editar_kanji)
 
         self.dictionary_view = DictionaryView(self.db_conn)
         self.dictionary_view.word_selected.connect(self.show_word_detail)
@@ -360,3 +363,33 @@ class MainWindow(QMainWindow):
             target = self.randomizer_view
             self.sidebar.set_active("random")
         self.stacked_views.setCurrentWidget(target)
+
+    def _editar_palabra_desde_detalle(self, word_id: int):
+        """Abre el diálogo de edición para la palabra desde la ficha de detalle."""
+        dialog = AddWordDialog(self.db_conn, self)
+        dialog.cargar_para_editar(word_id)
+        dialog.palabra_guardada.connect(self._on_palabra_guardada_global)
+        dialog.exec()
+
+    def _on_palabra_guardada_global(self, word_id: int):
+        """Recarga la ficha de detalle si la palabra editada es la que se está viendo."""
+        if hasattr(self.detail_view, '_word_id') and self.detail_view._word_id == word_id:
+            self.detail_view.show_word(word_id)
+        # También recargar el diccionario si está visible
+        self.dictionary_view.refresh(self.dictionary_view.search.text())
+
+    def _editar_kanji(self, kanji_id: int):
+        """Abre diálogo para editar kanji (por ahora muestra info)."""
+        from PySide6.QtWidgets import QMessageBox
+        row = self.db_conn.execute("SELECT * FROM kanji WHERE id = ?", (kanji_id,)).fetchone()
+        if row:
+            info = (
+                f"Kanji: {row['caracter']}\n"
+                f"Significado: {row['significado_es'] or row['significado_en'] or 'Pendiente'}\n"
+                f"Onyomi: {row['onyomi'] or '—'}\n"
+                f"Kunyomi: {row['kunyomi'] or '—'}\n"
+                f"Trazos: {row['trazos'] or '—'}\n"
+                f"JLPT: {('N' + str(row['jlpt'])) if row['jlpt'] else '—'}"
+            )
+            QMessageBox.information(self, f"Editar Kanji: {row['caracter']}", 
+                info + "\n\n(Función de edición completa pendiente)")

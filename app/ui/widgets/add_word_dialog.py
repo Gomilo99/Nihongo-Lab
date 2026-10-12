@@ -226,24 +226,31 @@ class AddWordDialog(QDialog):
         self.aligner = FuriganaAligner()
         self._candidatos: list[WordCandidate] = []
         self._candidato_seleccionado: Optional[WordCandidate] = None
-        self._modo_edicion = False
         self._word_id_editando = None
+        self._modo = "nueva"  # "nueva" o "editar"
 
         self.setWindowTitle("Nueva palabra")
-        self.setMinimumSize(700, 600)
+        self.setMinimumSize(650, 500)
         self.setModal(True)
+        self.resize(700, 580)
 
         self._setup_ui()
         self._conectar_senales()
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
 
-        # --- Paso 1: Búsqueda ---
-        search_group = QGroupBox("1. Buscar en JMdict local")
-        search_layout = QVBoxLayout(search_group)
+        # TabWidget principal
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs, 1)
+
+        # === TAB 1: BUSCAR ===
+        self.tab_buscar = QWidget()
+        tab_buscar_layout = QVBoxLayout(self.tab_buscar)
+        tab_buscar_layout.setContentsMargins(12, 12, 12, 12)
+        tab_buscar_layout.setSpacing(8)
 
         search_row = QHBoxLayout()
         self.search_input = QLineEdit()
@@ -253,22 +260,39 @@ class AddWordDialog(QDialog):
         self.btn_buscar.setDefault(True)
         search_row.addWidget(self.search_input, 1)
         search_row.addWidget(self.btn_buscar)
-        search_layout.addLayout(search_row)
+        tab_buscar_layout.addLayout(search_row)
 
         self.lista_resultados = QListWidget()
-        self.lista_resultados.setMaximumHeight(150)
-        search_layout.addWidget(self.lista_resultados)
+        self.lista_resultados.setMinimumHeight(150)
+        self.lista_resultados.setMaximumHeight(250)
+        tab_buscar_layout.addWidget(self.lista_resultados)
 
         self.lbl_resultado_info = QLabel("Escribe un término y pulsa Buscar")
         self.lbl_resultado_info.setStyleSheet("color: #888;")
-        search_layout.addWidget(self.lbl_resultado_info)
+        tab_buscar_layout.addWidget(self.lbl_resultado_info)
 
-        layout.addWidget(search_group)
+        tab_buscar_layout.addStretch()
+        self.tabs.addTab(self.tab_buscar, "🔍 Buscar")
 
-        # --- Paso 2: Detalles del candidato ---
-        self.details_group = QGroupBox("2. Detalles (selecciona un candidato o edita manualmente)")
-        self.details_group.setEnabled(False)
-        details_layout = QFormLayout(self.details_group)
+        # === TAB 2: DETALLES ===
+        self.tab_detalles = QWidget()
+        self.tab_detalles.setEnabled(False)
+        tab_detalles_layout = QVBoxLayout(self.tab_detalles)
+        tab_detalles_layout.setContentsMargins(12, 12, 12, 12)
+        tab_detalles_layout.setSpacing(8)
+
+        # Scroll area para el formulario
+        from PySide6.QtWidgets import QScrollArea
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        form_widget = QWidget()
+        details_layout = QFormLayout(form_widget)
+        details_layout.setContentsMargins(8, 8, 8, 8)
+        details_layout.setSpacing(8)
+        details_layout.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
 
         self.txt_texto = QLineEdit()
         self.txt_lectura = QLineEdit()
@@ -279,14 +303,14 @@ class AddWordDialog(QDialog):
         self.spin_jlpt.setSpecialValueText("Sin nivel")
         self.spin_jlpt.setSuffix(" (N5=5 ... N1=1)")
         self.txt_significado_en = QTextEdit()
-        self.txt_significado_en.setMaximumHeight(60)
+        self.txt_significado_en.setMaximumHeight(80)
         self.txt_significado_es = QTextEdit()
-        self.txt_significado_es.setMaximumHeight(60)
+        self.txt_significado_es.setMaximumHeight(80)
         self.combo_fuente_es = QComboBox()
         self.combo_fuente_es.addItems(["jmdict", "marianmt", "ollama", "deepl", "manual", "traduccion_auto"])
         self.check_usually_kana = QCheckBox("Normalmente en kana (uk)")
         self.txt_nota = QTextEdit()
-        self.txt_nota.setMaximumHeight(50)
+        self.txt_nota.setMaximumHeight(60)
 
         details_layout.addRow("Texto (kanji/kana):", self.txt_texto)
         details_layout.addRow("Lectura (hiragana):", self.txt_lectura)
@@ -299,19 +323,26 @@ class AddWordDialog(QDialog):
         details_layout.addRow("", self.check_usually_kana)
         details_layout.addRow("Nota:", self.txt_nota)
 
-        layout.addWidget(self.details_group)
+        scroll.setWidget(form_widget)
+        tab_detalles_layout.addWidget(scroll)
+        self.tabs.addTab(self.tab_detalles, "📝 Detalles")
 
-        # --- Desglose furigana (solo lectura) ---
-        self.furigana_group = QGroupBox("3. Desglose kanji-lectura (auto)")
-        self.furigana_group.setEnabled(False)
-        furigana_layout = QVBoxLayout(self.furigana_group)
-        self.lbl_furigana = QLabel("(Selecciona un candidato para ver desglose)")
+        # === TAB 3: FURIGANA ===
+        self.tab_furigana = QWidget()
+        self.tab_furigana.setEnabled(False)
+        tab_furigana_layout = QVBoxLayout(self.tab_furigana)
+        tab_furigana_layout.setContentsMargins(12, 12, 12, 12)
+        tab_furigana_layout.setSpacing(8)
+
+        self.lbl_furigana = QLabel("(Selecciona un candidato en la pestaña Buscar para ver el desglose)")
         self.lbl_furigana.setWordWrap(True)
-        self.lbl_furigana.setStyleSheet("font-family: monospace; font-size: 13px;")
-        furigana_layout.addWidget(self.lbl_furigana)
-        layout.addWidget(self.furigana_group)
+        self.lbl_furigana.setStyleSheet("font-family: monospace; font-size: 13px; padding: 10px;")
+        self.lbl_furigana.setAlignment(Qt.AlignTop)
+        tab_furigana_layout.addWidget(self.lbl_furigana)
+        tab_furigana_layout.addStretch()
+        self.tabs.addTab(self.tab_furigana, "🔤 Furigana")
 
-        # --- Botones ---
+        # === Botones (siempre visibles) ===
         self.button_box = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel
         )
@@ -320,6 +351,15 @@ class AddWordDialog(QDialog):
         self.btn_ok = self.button_box.button(QDialogButtonBox.Ok)
         self.btn_ok.setEnabled(False)
         layout.addWidget(self.button_box)
+
+        # Conectar cambio de pestaña
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+
+    def _on_tab_changed(self, index):
+        """Callback cuando cambia la pestaña."""
+        # Si va a la pestaña Furigana (2) sin candidato, volver a Detalles
+        if index == 2 and not self._candidato_seleccionado:
+            self.tabs.setCurrentIndex(1)
 
     def _conectar_senales(self):
         self.btn_buscar.clicked.connect(self._buscar)
@@ -342,7 +382,7 @@ class AddWordDialog(QDialog):
 
         if not self._candidatos:
             self.lbl_resultado_info.setText(f"Sin resultados para '{query}'")
-            self.details_group.setEnabled(True)
+            self.tab_detalles.setEnabled(True)
             self._limpiar_formulario()
             return
 
@@ -376,8 +416,8 @@ class AddWordDialog(QDialog):
         self.txt_significado_es.setPlainText(c.significado_es or "")
         self.combo_fuente_es.setCurrentText(c.fuente_es or "jmdict")
         self.check_usually_kana.setChecked(c.usually_kana)
-        self.details_group.setEnabled(True)
-        self.furigana_group.setEnabled(True)
+        self.tab_detalles.setEnabled(True)
+        self.tab_furigana.setEnabled(True)
         self.btn_ok.setEnabled(True)
 
         # Furigana
@@ -387,6 +427,8 @@ class AddWordDialog(QDialog):
             for s in segmentos
         )
         self.lbl_furigana.setText(f"{c.texto} = {texto_furigana}")
+        # Cambiar a pestaña Detalles
+        self.tabs.setCurrentIndex(1)
 
     def _limpiar_formulario(self):
         self._candidato_seleccionado = None
@@ -399,9 +441,9 @@ class AddWordDialog(QDialog):
         self.spin_jlpt.setValue(0)
         self.combo_fuente_es.setCurrentIndex(0)
         self.check_usually_kana.setChecked(False)
-        self.details_group.setEnabled(True)
-        self.furigana_group.setEnabled(False)
-        self.lbl_furigana.setText("(Edita manualmente o busca un candidato)")
+        self.tab_detalles.setEnabled(True)
+        self.tab_furigana.setEnabled(False)
+        self.lbl_furigana.setText("(Selecciona un candidato en la pestaña Buscar para ver desglose)")
         self.btn_ok.setEnabled(False)
 
     def _validar_formulario(self):
@@ -430,7 +472,7 @@ class AddWordDialog(QDialog):
 
         cursor = self.db_conn.cursor()
         try:
-            if self._modo_edicion and self._word_id_editando:
+            if self._modo == "editar" and self._word_id_editando:
                 cursor.execute("""
                     UPDATE word SET texto=?, lectura_kana=?, romaji=?, tipo=?, jlpt=?,
                         significado_en=?, significado_es=?, fuente_es=?, usually_kana=?, nota=?
@@ -467,7 +509,7 @@ class AddWordDialog(QDialog):
 
     def cargar_para_editar(self, word_id: int):
         """Carga palabra existente para edición."""
-        self._modo_edicion = True
+        self._modo = "editar"
         self._word_id_editando = word_id
         self.setWindowTitle("Editar palabra")
         self.btn_buscar.setEnabled(False)
@@ -477,8 +519,8 @@ class AddWordDialog(QDialog):
         if candidato:
             self._candidatos = [candidato]
             self._cargar_candidato(candidato)
-            self.details_group.setEnabled(True)
-            self.furigana_group.setEnabled(True)
+            self.tab_detalles.setEnabled(True)
+            self.tab_furigana.setEnabled(True)
             self.btn_ok.setEnabled(True)
 
 

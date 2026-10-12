@@ -10,6 +10,7 @@ from app.ui.widgets.conjugation_panel import PanelConjugacion
 class DetailCardView(QWidget):
     back_requested = Signal()
     kanji_selected = Signal(int)
+    edit_requested = Signal(int)  # Emite word_id para editar
 
     def __init__(self, db_conn, control_traduccion=None):
         super().__init__()
@@ -20,11 +21,27 @@ class DetailCardView(QWidget):
         layout.setContentsMargins(30, 20, 30, 20)
         layout.setSpacing(10)
 
-        # Botón volver
+        # Botón volver y editar
+        header_row = QHBoxLayout()
         self.btn_volver = QPushButton("← Volver")
         self.btn_volver.clicked.connect(self.back_requested.emit)
         self.btn_volver.setFixedWidth(100)
-        layout.addWidget(self.btn_volver)
+        header_row.addWidget(self.btn_volver)
+
+        self.btn_editar = QPushButton("Editar")
+        self.btn_editar.setToolTip("Editar esta palabra (Ctrl+E)")
+        self.btn_editar.clicked.connect(lambda: self.edit_requested.emit(self._word_id))
+        self.btn_editar.setFixedWidth(80)
+        header_row.addWidget(self.btn_editar)
+
+        header_row.addStretch()
+        layout.addLayout(header_row)
+
+        # Atajo Ctrl+E para editar
+        from PySide6.QtGui import QShortcut, QKeySequence
+        shortcut_editar = QShortcut(QKeySequence("Ctrl+E"), self)
+        shortcut_editar.setContext(Qt.WidgetWithChildrenShortcut)
+        shortcut_editar.activated.connect(lambda: self.edit_requested.emit(self._word_id))
 
         # ── Recuadro central (más compacto) ──────────────────────────────
         self.big_box = QFrame()

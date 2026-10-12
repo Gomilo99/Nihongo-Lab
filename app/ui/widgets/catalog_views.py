@@ -17,8 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from app.data.db import registrar_palabra_consultada
-from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, KanjiCardDelegate, WordCardDelegate
+from app.ui.widgets.kanji_edit_dialog import KanjiEditDialog
 
 
 def _a_hiragana(texto: str) -> str:
@@ -65,6 +64,12 @@ class KanjiIndexView(QWidget):
         filters_row.addWidget(QLabel("Ordenar:"))
         filters_row.addWidget(self.sort_combo)
         filters_row.addStretch()
+
+        self.btn_editar_kanji = QPushButton("Editar kanji")
+        self.btn_editar_kanji.setToolTip("Editar kanji seleccionado")
+        self.btn_editar_kanji.clicked.connect(self._editar_kanji)
+        self.btn_editar_kanji.setEnabled(False)
+        filters_row.addWidget(self.btn_editar_kanji)
 
         # Estado
         self.status = QLabel()
@@ -142,6 +147,16 @@ class KanjiIndexView(QWidget):
     def _card_clicked(self, item):
         kanji_id = item.data(Qt.UserRole)
         self.kanji_selected.emit(kanji_id)
+        self.btn_editar_kanji.setEnabled(True)
+
+    def _editar_kanji(self):
+        item = self.results.currentItem()
+        if not item:
+            return
+        kanji_id = item.data(Qt.UserRole)
+        dialog = KanjiEditDialog(self.db_conn, kanji_id, self)
+        dialog.kanji_guardado.connect(self.refresh)
+        dialog.exec()
 
 
 # ══════════════════════════════════════════════════════════════════════════════

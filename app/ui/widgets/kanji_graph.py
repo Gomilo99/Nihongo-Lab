@@ -10,12 +10,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.widgets.kanji_edit_dialog import KanjiEditDialog
+
 
 class KanjiGraphView(QWidget):
     """Ficha de kanji con palabras y oraciones donde aparece."""
 
     word_selected = Signal(int)
     back_requested = Signal()
+    edit_requested = Signal(int)  # Emite kanji_id para editar
 
     def __init__(self, db_conn, parent=None):
         super().__init__(parent)
@@ -36,12 +39,25 @@ class KanjiGraphView(QWidget):
         self._phrase_list = QListWidget()
         self._phrase_list.setToolTip("Oraciones guardadas que contienen palabras con este kanji")
         self._hint = QLabel("Selecciona una palabra para abrir su ficha de detalle.")
+
+        # Botones
+        btn_row = QHBoxLayout()
+        self._btn_editar = QPushButton("Editar kanji")
+        self._btn_editar.setToolTip("Editar este kanji")
+        self._btn_editar.clicked.connect(self._editar_kanji)
+        self._btn_editar.setFixedWidth(120)
+        self._btn_editar.setEnabled(False)
+        btn_row.addWidget(self._btn_editar)
+
         self._back = QPushButton("Volver")
         self._back.clicked.connect(self.back_requested.emit)
+        btn_row.addWidget(self._back)
+        btn_row.addStretch()
 
         info = QVBoxLayout()
         info.addWidget(self._title)
         info.addWidget(self._summary)
+        info.addLayout(btn_row)
         info.addWidget(QLabel("Nivel JLPT"))
         info.addWidget(self._level_filter)
         info.addWidget(self._word_list, 1)
@@ -49,7 +65,6 @@ class KanjiGraphView(QWidget):
         info.addWidget(self._phrase_list, 1)
         info.addStretch()
         info.addWidget(self._hint)
-        info.addWidget(self._back)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(30, 30, 30, 30)
@@ -63,6 +78,7 @@ class KanjiGraphView(QWidget):
             self._summary.clear()
             self._word_list.clear()
             self._phrase_list.clear()
+            self._btn_editar.setEnabled(False)
             return
         self._kanji_id = kanji_id
         self._title.setText(row["caracter"])
@@ -73,6 +89,7 @@ class KanjiGraphView(QWidget):
             f"Trazos: {row['trazos'] or '—'}   JLPT: {('N' + str(row['jlpt'])) if row['jlpt'] else '—'}",
         ]
         self._summary.setText("\n".join(details))
+        self._btn_editar.setEnabled(True)
         self._populate_word_list(kanji_id)
         self._populate_phrase_list(kanji_id)
 
@@ -131,3 +148,11 @@ class KanjiGraphView(QWidget):
             self._phrase_list.addItem(f"{row['texto_ja']}{translation}")
         if not rows:
             self._phrase_list.addItem("No hay oraciones guardadas con este kanji.")
+
+    def _editar_kanji(self):
+        """Abre el diálogo para editar el kanji actual."""
+        if self._kanji_id is None:
+            return
+        dialog = KanjiEditDialog(self.db_conn, self._kanji_id, self)
+        dialog.kanji_guardado.connect(lambda _: self.show_kanji(self._kanji_id))
+        dialog.exec()
