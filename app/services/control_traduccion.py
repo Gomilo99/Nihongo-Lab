@@ -176,12 +176,74 @@ class ControlTraduccion(QObject):
         return self._lanzar(self.run_ollama_batch_pipeline, categoria, tamano_lote)
 
     def lanzar_retranslate_deepl(self, word_id: int) -> threading.Thread:
-        return self._lanzar(self.retranslate_word_deepl, word_id)
+        """Re-traduce con DeepL en un hilo con conexión propia.
+
+        SQLite no admite compartir la conexión entre hilos, así que el worker
+        abre su propia conexión (igual que hace ``traducir_prioritaria``).
+        """
+        return self._lanzar(self._worker_retranslate_deepl, word_id)
 
     def lanzar_retranslate_ollama(
         self, word_id: int, categoria: str
     ) -> threading.Thread:
-        return self._lanzar(self.retranslate_word_ollama, word_id, categoria)
+        """Refina con Ollama en un hilo con conexión propia."""
+        return self._lanzar(self._worker_retranslate_ollama, word_id, categoria)
+
+    def _worker_retranslate_deepl(self, word_id: int) -> None:
+        conn = self._conexion_de_hilo()
+        if conn is None:
+            return
+        try:
+            servicio = TraductorDeepL(
+                conn,
+                clave=self.deepl.clave,
+                limite_mensual=self.deepl.limite_mensual,
+            )
+            # Conserva el traductor inyectado (tests / doubles).
+            servicio._traducir_fn = self.deepl._traducir_fn
+            if servicio.retraducir_palabra(word_id):
+                self._emitir_actualizada(word_id, servicio.ultimo_texto())
+            elif servicio.ultimo_error:
+                self.error.emit(servicio.ultimo_error)
+        except Exception as exc:  # pragma: no cover - defensivo
+            self.error.emit(f"DeepL: {exc}")
+        finally:
+            conn.close()
+
+    def _worker_retranslate_ollama(self, word_id: int, categoria: str) -> None:
+        conn = self._conexion_de_hilo()
+        if conn is None:
+            return
+        try:
+            servicio = RefinadorOllama(
+                conn,
+                url=self.ollama.url,
+                modelo=self.ollama.modelo,
+                timeout=self.ollama.timeout,
+                reintentos=self.ollama.reintentos,
+            )
+            # Conserva la llamada inyectada (tests / doubles).
+            servicio._llamar = self.ollama._llamar
+            if servicio.refinar_palabra(word_id, categoria):
+                fila = conn.execute(
+                    "SELECT COALESCE(significado_es, '') FROM word WHERE id = ?",
+                    (word_id,),
+                ).fetchone()
+                self._emitir_actualizada(word_id, fila[0] if fila else "")
+        except Exception as exc:  # pragma: no cover - defensivo
+            self.error.emit(f"Ollama: {exc}")
+        finally:
+            conn.close()
+
+    def _conexion_de_hilo(self):
+        """Abre una conexión propia para un worker (SQLite no la comparte)."""
+        from app.data.db import get_connection
+
+        try:
+            return get_connection(self.db_path or None)
+        except Exception as exc:  # pragma: no cover - defensivo
+            self.error.emit(f"No se pudo abrir la base de datos: {exc}")
+            return None
 
     def _lanzar(self, funcion: Callable, *args) -> threading.Thread:
         hilo = threading.Thread(target=funcion, args=args, daemon=True)

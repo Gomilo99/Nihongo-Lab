@@ -158,7 +158,12 @@ class TraductorDeepL:
         self._registrar_consumo(len(texto))
         guardado = guardar_traduccion(self.conn, word_id, traduccion, "deepl")
         self.conn.commit()
+        self.ultimo_texto_ = traduccion
         return guardado
+
+    def ultimo_texto(self) -> str:
+        """Traducción devuelta en la última llamada (para emitir la señal)."""
+        return getattr(self, "ultimo_texto_", "") or ""
 
     def retraducir_lote_prioritario(self, limite: int = 50) -> int:
         """Re-traduce expresiones N5/N4, el lote de mayor prioridad."""

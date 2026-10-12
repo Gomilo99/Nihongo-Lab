@@ -13,15 +13,15 @@ from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
 from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
 from app.ui.widgets.add_word_dialog import AddWordDialog
+from app.ui.widgets.cards import ROW_ROLE
 from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
 from app.entorno import en_modo_cliente
 
 class MainWindow(QMainWindow):
-    def __init__(self, db_conn, translator_service, control_traduccion=None):
+    def __init__(self, db_conn, control_traduccion=None):
         super().__init__()
         self.db_conn = db_conn
-        self.translator_service = translator_service
         self.control_traduccion = control_traduccion
         self.modo_cliente = en_modo_cliente()
         # "auto" sigue el modo claro/oscuro del sistema operativo.
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self.kanji_view.back_requested.connect(self._go_back)
         self.kanji_view.edit_requested.connect(self._editar_kanji)
 
-        self.dictionary_view = DictionaryView(self.db_conn)
+        self.dictionary_view = DictionaryView(self.db_conn, self.control_traduccion)
         self.dictionary_view.word_selected.connect(self.show_word_detail)
         self.kanji_index_view = KanjiIndexView(self.db_conn)
         self.kanji_index_view.kanji_selected.connect(self.show_kanji)
@@ -77,14 +77,12 @@ class MainWindow(QMainWindow):
         self.phrases_view = PhrasesView(self.db_conn)
         
         self.settings_view = self.create_settings_view()
-        if self.translator_service:
-            self.translator_service.progreso.connect(self._translation_progress)
-            self.translator_service.error.connect(self._translation_error)
-            self.translator_service.traduccion_actualizada.connect(self.detail_view.update_translation)
         if self.control_traduccion:
             self.control_traduccion.progreso.connect(self._translation_progress)
             self.control_traduccion.error.connect(self._translation_error)
-            self.control_traduccion.traduccion_actualizada.connect(self.detail_view.update_translation)
+            self.control_traduccion.traduccion_actualizada.connect(
+                self._traduccion_actualizada
+            )
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
@@ -228,18 +226,33 @@ class MainWindow(QMainWindow):
         return w
 
     def _toggle_translation(self, enabled):
-        if self.modo_cliente:
+        """Activa o pausa la traducción masiva con MarianMT."""
+        if self.modo_cliente or not self.control_traduccion:
             return
         escribir_ajuste("traduccion_masiva", bool(enabled))
-        if not self.translator_service:
-            self.translation_status.setText("Servicio no disponible")
-            return
         if enabled:
-            self.translation_status.setText("Preparando traducciones...")
-            self.translator_service.activar_traduccion_masiva()
+            self.translation_status.setText("Traduciendo pendientes con MarianMT...")
+            self.control_traduccion.lanzar_marianmt()
         else:
-            self.translator_service.desactivar_traduccion_masiva()
-            self.translation_status.setText("Pausada")
+            self.control_traduccion.cancelar()
+            self.translation_status.setText("Pausa")
+
+    def _traduccion_actualizada(self, word_id: int, translation: str):
+        """Refresca la ficha abierta y el diccionario tras una traducción."""
+        self.detail_view.update_translation(word_id, translation)
+        self.dictionary_view.detail.update_translation(word_id, translation)
+        # Refresca la fila visible del diccionario para actualizar la tarjeta.
+        item = self.dictionary_view.results.currentItem()
+        if item is not None and item.data(Qt.UserRole) == word_id:
+            fila = self.dictionary_view.db_conn.execute(
+                "SELECT id, texto, lectura_kana, romaji, jlpt, tipo, "
+                "significado_es, significado_en FROM word WHERE id = ?",
+                (word_id,),
+            ).fetchone()
+            if fila is not None:
+                self.dictionary_view._rows[word_id] = fila
+                item.setData(ROW_ROLE, dict(fila))
+                self.dictionary_view.detail.show_row(fila)
 
     def _translation_progress(self, done, total):
         self.translation_progress.setRange(0, max(total, 1))

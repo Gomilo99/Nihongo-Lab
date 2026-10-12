@@ -447,9 +447,15 @@ class AddWordDialog(QDialog):
         self.btn_ok.setEnabled(False)
 
     def _validar_formulario(self):
+        """Valida los campos obligatorios y habilita el botón Guardar.
+
+        Devuelve True solo si hay texto y significado en inglés.
+        """
         tiene_texto = bool(self.txt_texto.text().strip())
         tiene_significado_en = bool(self.txt_significado_en.toPlainText().strip())
-        self.btn_ok.setEnabled(tiene_texto and tiene_significado_en)
+        valido = tiene_texto and tiene_significado_en
+        self.btn_ok.setEnabled(valido)
+        return valido
 
     def _guardar(self):
         if not self._validar_formulario():

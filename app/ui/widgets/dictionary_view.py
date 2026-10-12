@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from app.data.db import registrar_palabra_consultada
 from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, WordCardDelegate
+from app.services.control_traduccion import ControlTraduccion
 
 
 LEVEL_COLORS = {5: "#4f9d69", 4: "#4385c5", 3: "#c69a2b", 2: "#d97732", 1: "#b94b65"}
@@ -40,9 +41,10 @@ def _a_hiragana(texto: str) -> str:
 class DictionaryView(QWidget):
     word_selected = Signal(int)
 
-    def __init__(self, db_conn, parent=None):
+    def __init__(self, db_conn, control_traduccion=None, parent=None):
         super().__init__(parent)
         self.db_conn = db_conn
+        self.control_traduccion = control_traduccion
         self._rows = {}
 
         self.mode = QComboBox()
@@ -87,7 +89,7 @@ class DictionaryView(QWidget):
         self.results.itemDoubleClicked.connect(self._open_selected)
 
         self.result_status = QLabel()
-        self.detail = _DictionaryDetail()
+        self.detail = _DictionaryDetail(control_traduccion=self.control_traduccion)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.mode)
@@ -283,8 +285,10 @@ class DictionaryView(QWidget):
 
 
 class _DictionaryDetail(QFrame):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, control_traduccion=None):
         super().__init__(parent)
+        self.control_traduccion = control_traduccion
+        self._word_id = None
         self.setProperty("class", "DictionaryDetail")
         self.word = QLabel()
         self.word.setProperty("class", "DictionaryWord")
@@ -307,6 +311,25 @@ class _DictionaryDetail(QFrame):
         self.copy_button = QPushButton("Copiar palabra")
         self.copy_button.clicked.connect(self._copy_word)
 
+        # Botones de re-traducción (DeepL / Ollama)
+        self.btn_retraducir_deepl = QPushButton("Re-traducir (DeepL)")
+        self.btn_retraducir_deepl.clicked.connect(self._retraducir_deepl)
+        self.combo_categoria = QComboBox()
+        self.combo_categoria.addItem("Verbos", "verbos")
+        self.combo_categoria.addItem("Idiomas y expresiones", "idiomas_expresiones")
+        self.combo_categoria.addItem("Culturales", "culturales")
+        self.combo_categoria.addItem("Onomatopeyas", "onomatopeyas")
+        self.btn_refinar_ollama = QPushButton("Refinar (Ollama)")
+        self.btn_refinar_ollama.clicked.connect(self._refinar_ollama)
+
+        self.precision_row = QWidget()
+        precision_layout = QHBoxLayout(self.precision_row)
+        precision_layout.setContentsMargins(0, 0, 0, 0)
+        precision_layout.addWidget(self.btn_retraducir_deepl)
+        precision_layout.addWidget(self.combo_categoria)
+        precision_layout.addWidget(self.btn_refinar_ollama)
+        self.precision_row.setVisible(False)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.addWidget(self.word)
@@ -314,6 +337,7 @@ class _DictionaryDetail(QFrame):
         layout.addWidget(self.level)
         layout.addWidget(QLabel("Español"))
         layout.addWidget(self.meaning_es)
+        layout.addWidget(self.precision_row)
         layout.addWidget(QLabel("English"))
         layout.addWidget(self.meaning_en)
         layout.addWidget(self.tags)
@@ -321,9 +345,12 @@ class _DictionaryDetail(QFrame):
         layout.addWidget(self.status)
         layout.addStretch()
         self._current_word = ""
+        self._current_tipo = ""
 
     def show_row(self, row):
+        self._word_id = row["id"]
         self._current_word = row["texto"]
+        self._current_tipo = row["tipo"] or ""
         self.word.setText(row["texto"])
         self.reading.setText(f"{row['lectura_kana'] or '—'}  ·  {row['romaji'] or '—'}")
         level = f"N{row['jlpt']}" if row["jlpt"] else "Sin nivel JLPT"
@@ -333,6 +360,15 @@ class _DictionaryDetail(QFrame):
         self.tags.setText("Consulta la ficha para gestionar tags y listas.")
         self.status.clear()
 
+        # Mostrar/ocultar botones de re-traducción
+        disponible = self.control_traduccion is not None
+        self.precision_row.setVisible(disponible)
+        if disponible:
+            categoria = self._categoria_sugerida(self._current_tipo, self._current_word)
+            idx = self.combo_categoria.findData(categoria)
+            if idx >= 0:
+                self.combo_categoria.setCurrentIndex(idx)
+
     def clear(self):
         self.word.clear()
         self.reading.clear()
@@ -341,8 +377,37 @@ class _DictionaryDetail(QFrame):
         self.meaning_en.clear()
         self.tags.clear()
         self._current_word = ""
+        self._word_id = None
+        self._current_tipo = ""
 
     def _copy_word(self):
         if self._current_word:
             QApplication.clipboard().setText(self._current_word)
             self.status.setText("Palabra copiada.")
+
+    def _retraducir_deepl(self):
+        if self._word_id is None or not self.control_traduccion:
+            return
+        self.meaning_es.setPlainText("Re-traduyendo con DeepL…")
+        self.control_traduccion.lanzar_retranslate_deepl(self._word_id)
+
+    def _refinar_ollama(self):
+        if self._word_id is None or not self.control_traduccion:
+            return
+        categoria = self.combo_categoria.currentData() or "culturales"
+        self.meaning_es.setPlainText("Refinando con Ollama…")
+        self.control_traduccion.lanzar_retranslate_ollama(self._word_id, categoria)
+
+    def _categoria_sugerida(self, tipo, texto):
+        tipo = (tipo or "").lower()
+        if tipo.startswith("v"):
+            return "verbos"
+        if tipo.startswith(("exp", "int")) or "expres" in tipo:
+            return "idiomas_expresiones"
+        if texto and all("\u30a0" <= c <= "\u30ff" for c in texto):
+            return "onomatopeyas"
+        return "culturales"
+
+    def update_translation(self, word_id, translation):
+        if self._word_id == word_id:
+            self.meaning_es.setPlainText(translation)
