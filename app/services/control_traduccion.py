@@ -18,12 +18,12 @@ import sqlite3
 import threading
 from typing import Callable
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, Slot
 
 from app.entorno import en_modo_cliente
 from app.data.db import get_db_path
 from app.services.refinador_ollama import RefinadorOllama
-from app.services.traduccion_deepl import TraductorDeepL
+from app.services.traduccion_deepl import TraductorDeepL, LIMITE_MENSUAL_DEFAULT
 from app.services.traduccion_marian import TraductorMarian
 
 
@@ -52,7 +52,10 @@ class ControlTraduccion(QObject):
 
         self.marian = marian or TraductorMarian(db_conn)
         self.ollama = ollama or RefinadorOllama(db_conn)
-        self.deepl = deepl or TraductorDeepL(db_conn)
+        # Leer límite de DeepL desde ajustes (por defecto 500k, configurable a 1M para Pro)
+        from app.ajustes import leer_ajuste
+        limite_deepl = leer_ajuste("deepl_limite_mensual", LIMITE_MENSUAL_DEFAULT)
+        self.deepl = deepl or TraductorDeepL(db_conn, limite_mensual=limite_deepl)
         for servicio in (self.marian, self.ollama):
             servicio.callback_progreso = self._emitir_progreso
             servicio.callback_error = self.error.emit
@@ -259,8 +262,15 @@ class ControlTraduccion(QObject):
 
     # ── Estado para la interfaz ──────────────────────────────────────────
     def estado_deepl(self) -> str:
-        usados = self.deepl.caracteres_usados()
-        return f"DeepL: {usados}/{self.deepl.limite_mensual} caracteres usados este mes"
+        """Estado de DeepL con uso real de la API si está disponible."""
+        try:
+            uso_real = self.deepl.obtener_uso_real()
+            usados = uso_real.get("count", self.deepl.caracteres_usados())
+            limite = uso_real.get("limit", self.deepl.limite_mensual)
+            return f"DeepL: {usados}/{limite} caracteres usados este mes"
+        except Exception:
+            usados = self.deepl.caracteres_usados()
+            return f"DeepL: {usados}/{self.deepl.limite_mensual} caracteres usados este mes (local)"
 
     def estado_modelos(self) -> str:
         # Comprobación barata (sin importar torch ni hacer red) para no bloquear
@@ -273,7 +283,15 @@ class ControlTraduccion(QObject):
             and importlib.util.find_spec("torch")
             else "no instalado"
         )
-        deepl = "instalado" if importlib.util.find_spec("deepl") else "no instalado"
+        # DeepL: comprobar si el paquete está instalado Y hay clave API configurada
+        deepl_instalado = importlib.util.find_spec("deepl") is not None
+        tiene_clave = bool(self.deepl._obtener_clave())
+        if deepl_instalado and tiene_clave:
+            deepl = "instalado"
+        elif deepl_instalado:
+            deepl = "instalado (sin clave API)"
+        else:
+            deepl = "no instalado"
         url_ollama = getattr(self.ollama, "url", "http://localhost:11434")
         return f"MarianMT: {marian} · DeepL: {deepl} · Ollama: {url_ollama}"
 
@@ -293,4 +311,14 @@ class ControlTraduccion(QObject):
         self.progreso.emit(hecho, total)
 
     def _emitir_actualizada(self, word_id: int, traduccion: str) -> None:
+        # Seguro para hilos: programa la emisión en el hilo principal (cola de eventos)
+        from PySide6.QtCore import QMetaObject, Qt, Q_ARG
+        QMetaObject.invokeMethod(
+            self, "_emitir_actualizada_impl",
+            Qt.ConnectionType.QueuedConnection,
+            Q_ARG(int, word_id), Q_ARG(str, traduccion)
+        )
+
+    @Slot(int, str)
+    def _emitir_actualizada_impl(self, word_id: int, traduccion: str) -> None:
         self.traduccion_actualizada.emit(word_id, traduccion)

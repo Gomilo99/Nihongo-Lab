@@ -1,8 +1,8 @@
-"""Re-traducción de precisión con DeepL (API Free, opcional).
+"""Re-traducción de precisión con DeepL (API Free/Pro, opcional).
 
 Solo debe usarse para re-traducciones manuales bajo demanda o para el lote
 prioritario de expresiones de frecuencia alta (JLPT N5/N4). Controla la cuota
-mensual de 500.000 caracteres guardando el consumo por mes en ``deepl_uso``.
+mensual de caracteres guardando el consumo por mes en ``deepl_uso``.
 
 La librería ``deepl`` se importa de forma diferida; para las pruebas se puede
 inyectar ``traducir_fn`` (``texto -> texto``).
@@ -13,11 +13,12 @@ from __future__ import annotations
 import sqlite3
 import time
 from datetime import datetime
-from typing import Callable
+from typing import Callable, Optional
 
 from app.services.traduccion_comun import guardar_traduccion
 
-LIMITE_MENSUAL_GRATIS = 500_000
+LIMITE_MENSUAL_DEFAULT = 500_000
+LIMITE_MENSUAL_PRO = 1_000_000
 
 TraducirFn = Callable[[str], str]
 
@@ -38,7 +39,7 @@ class TraductorDeepL:
         conn: sqlite3.Connection,
         traducir_fn: TraducirFn | None = None,
         clave: str | None = None,
-        limite_mensual: int = LIMITE_MENSUAL_GRATIS,
+        limite_mensual: int = LIMITE_MENSUAL_DEFAULT,
         reintentos: int = 3,
     ) -> None:
         self.conn = conn
@@ -48,6 +49,7 @@ class TraductorDeepL:
         self.reintentos = max(1, reintentos)
         self.ultimo_error = ""
         self._cliente = None
+        self._ultimo_texto_ = ""
 
     # ── Cuota ────────────────────────────────────────────────────────────
     def mes_actual(self) -> str:
@@ -78,6 +80,33 @@ class TraductorDeepL:
         return self.clave or _clave_entorno() or _clave_ajustes()
 
     def disponible(self) -> bool:
+        """True si hay un traductor inyectado o si la librería ``deepl`` está disponible y hay clave API."""
+        if self._traducir_fn is not None:
+            return True
+        try:
+            import deepl  # noqa: F401
+            return bool(self._obtener_clave())
+        except Exception:
+            return False
+
+    def obtener_uso_real(self) -> dict:
+        """Obtiene el uso real de caracteres desde la API de DeepL."""
+        try:
+            import deepl
+            clave = self._obtener_clave()
+            if not clave:
+                return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
+            cliente = deepl.Translator(self._obtener_clave())
+            usage = cliente.get_usage()
+            return {
+                "count": usage.character.count,
+                "limit": usage.character.limit,
+                "remaining": usage.character.limit - usage.character.count
+            }
+        except Exception:
+            return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
+
+    def disponible(self) -> bool:
         """True si hay un traductor inyectado o si la librería ``deepl`` está."""
         if self._traducir_fn is not None:
             return True
@@ -87,6 +116,23 @@ class TraductorDeepL:
             return bool(self._obtener_clave())
         except Exception:
             return False
+
+    def obtener_uso_real(self) -> dict:
+        """Obtiene el uso real de caracteres desde la API de DeepL."""
+        try:
+            import deepl
+            clave = self._obtener_clave()
+            if not clave:
+                return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
+            cliente = deepl.Translator(self._obtener_clave())
+            usage = cliente.get_usage()
+            return {
+                "count": usage.character.count,
+                "limit": usage.character.limit,
+                "remaining": usage.character.limit - usage.character.count
+            }
+        except Exception:
+            return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
 
     def _obtener_cliente(self):
         if self._cliente is not None:
