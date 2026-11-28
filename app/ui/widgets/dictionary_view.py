@@ -244,6 +244,7 @@ class DictionaryView(QWidget):
             self._show_selected(self.results.item(0))
         else:
             self.detail.clear()
+            self.btn_editar_palabra.setEnabled(False)
 
     def _show_more(self):
         self._limit += 500
@@ -254,6 +255,8 @@ class DictionaryView(QWidget):
         if not item:
             return
         word_id = item.data(Qt.UserRole)
+        if word_id is None:
+            return
         dialog = AddWordDialog(self.db_conn, self)
         dialog.cargar_para_editar(word_id)
         dialog.palabra_guardada.connect(self._on_palabra_guardada)
@@ -271,17 +274,45 @@ class DictionaryView(QWidget):
                 break
 
     def _show_selected(self, item):
+        if item is None:
+            self.detail.clear()
+            self.btn_editar_palabra.setEnabled(False)
+            return
         word_id = item.data(Qt.UserRole)
         row = self._rows.get(word_id)
         if row:
             self.detail.show_row(row)
         # Habilitar botón editar cuando hay selección
-        self.btn_editar_palabra.setEnabled(item is not None)
+        self.btn_editar_palabra.setEnabled(True)
 
     def _open_selected(self, item):
+        if item is None:
+            return
         word_id = item.data(Qt.UserRole)
+        if word_id is None:
+            return
         registrar_palabra_consultada(self.db_conn, word_id)
         self.word_selected.emit(word_id)
+
+    def actualizar_fila_traduccion(self, word_id: int, translation: str):
+        """Actualiza la fila cacheada y la tarjeta si `word_id` está cargado."""
+        self.detail.update_translation(word_id, translation)
+        fila = self.db_conn.execute(
+            "SELECT id, texto, lectura_kana, romaji, jlpt, tipo, "
+            "significado_es, significado_en FROM word WHERE id = ?",
+            (word_id,),
+        ).fetchone()
+        if fila is None:
+            return
+        if word_id in self._rows:
+            self._rows[word_id] = fila
+        for i in range(self.results.count()):
+            item = self.results.item(i)
+            if item.data(Qt.UserRole) == word_id:
+                item.setData(ROW_ROLE, dict(fila))
+                if item is self.results.currentItem():
+                    self.detail.show_row(fila)
+                break
 
 
 class _DictionaryDetail(QFrame):
@@ -346,6 +377,7 @@ class _DictionaryDetail(QFrame):
         layout.addStretch()
         self._current_word = ""
         self._current_tipo = ""
+        self._significado_es_previo = ""
 
     def show_row(self, row):
         self._word_id = row["id"]
@@ -355,7 +387,9 @@ class _DictionaryDetail(QFrame):
         self.reading.setText(f"{row['lectura_kana'] or '—'}  ·  {row['romaji'] or '—'}")
         level = f"N{row['jlpt']}" if row["jlpt"] else "Sin nivel JLPT"
         self.level.setText(f"{level}  ·  {row['tipo'] or 'Tipo no indicado'}")
-        self.meaning_es.setPlainText(row["significado_es"] or "Traducción pendiente")
+        sig_es = row["significado_es"] or "Traducción pendiente"
+        self._significado_es_previo = sig_es
+        self.meaning_es.setPlainText(sig_es)
         self.meaning_en.setPlainText(row["significado_en"] or "Sin definición inglesa")
         self.tags.setText("Consulta la ficha para gestionar tags y listas.")
         self.status.clear()
@@ -376,9 +410,12 @@ class _DictionaryDetail(QFrame):
         self.meaning_es.clear()
         self.meaning_en.clear()
         self.tags.clear()
+        self.status.clear()
+        self.precision_row.setVisible(False)
         self._current_word = ""
         self._word_id = None
         self._current_tipo = ""
+        self._significado_es_previo = ""
 
     def _copy_word(self):
         if self._current_word:
@@ -388,6 +425,10 @@ class _DictionaryDetail(QFrame):
     def _retraducir_deepl(self):
         if self._word_id is None or not self.control_traduccion:
             return
+        actual = self.meaning_es.toPlainText()
+        if actual and not actual.endswith("…"):
+            self._significado_es_previo = actual
+        self.status.clear()
         self.meaning_es.setPlainText("Re-traduyendo con DeepL…")
         self.control_traduccion.lanzar_retranslate_deepl(self._word_id)
 
@@ -395,6 +436,10 @@ class _DictionaryDetail(QFrame):
         if self._word_id is None or not self.control_traduccion:
             return
         categoria = self.combo_categoria.currentData() or "culturales"
+        actual = self.meaning_es.toPlainText()
+        if actual and not actual.endswith("…"):
+            self._significado_es_previo = actual
+        self.status.clear()
         self.meaning_es.setPlainText("Refinando con Ollama…")
         self.control_traduccion.lanzar_retranslate_ollama(self._word_id, categoria)
 
@@ -410,4 +455,13 @@ class _DictionaryDetail(QFrame):
 
     def update_translation(self, word_id, translation):
         if self._word_id == word_id:
+            self._significado_es_previo = translation
             self.meaning_es.setPlainText(translation)
+            self.status.clear()
+
+    def handle_translation_error(self, word_id, message):
+        if self._word_id == word_id:
+            self.meaning_es.setPlainText(
+                self._significado_es_previo or "Traducción pendiente"
+            )
+            self.status.setText(message)

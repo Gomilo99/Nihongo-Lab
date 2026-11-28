@@ -43,6 +43,7 @@ class WordCandidate:
     significado_es: Optional[str]
     fuente_es: Optional[str]
     usually_kana: bool
+    nota: Optional[str] = None
 
 
 class JMdictSearcher:
@@ -60,7 +61,7 @@ class JMdictSearcher:
         # Primero búsqueda exacta
         exact = self.db_conn.execute("""
             SELECT id, texto, lectura_kana, romaji, tipo, jlpt,
-                   significado_en, significado_es, fuente_es, usually_kana
+                   significado_en, significado_es, fuente_es, usually_kana, nota
             FROM word
             WHERE texto = ? OR lectura_kana = ?
             LIMIT ?
@@ -73,7 +74,7 @@ class JMdictSearcher:
             prefix = f"{query}%"
             prefix_results = self.db_conn.execute("""
                 SELECT id, texto, lectura_kana, romaji, tipo, jlpt,
-                       significado_en, significado_es, fuente_es, usually_kana
+                       significado_en, significado_es, fuente_es, usually_kana, nota
                 FROM word
                 WHERE (texto LIKE ? OR lectura_kana LIKE ?)
                   AND id NOT IN ({})
@@ -88,7 +89,7 @@ class JMdictSearcher:
             meaning = f"%{query}%"
             meaning_results = self.db_conn.execute("""
                 SELECT id, texto, lectura_kana, romaji, tipo, jlpt,
-                       significado_en, significado_es, fuente_es, usually_kana
+                       significado_en, significado_es, fuente_es, usually_kana, nota
                 FROM word
                 WHERE significado_en LIKE ?
                   AND id NOT IN ({})
@@ -112,12 +113,13 @@ class JMdictSearcher:
             significado_es=row[7],
             fuente_es=row[8],
             usually_kana=bool(row[9]),
+            nota=row[10],
         )
 
     def obtener_por_id(self, word_id: int) -> Optional[WordCandidate]:
         row = self.db_conn.execute("""
             SELECT id, texto, lectura_kana, romaji, tipo, jlpt,
-                   significado_en, significado_es, fuente_es, usually_kana
+                   significado_en, significado_es, fuente_es, usually_kana, nota
             FROM word WHERE id = ?
         """, (word_id,)).fetchone()
         return self._row_to_candidate(row) if row else None
@@ -307,7 +309,9 @@ class AddWordDialog(QDialog):
         self.txt_significado_es = QTextEdit()
         self.txt_significado_es.setMaximumHeight(80)
         self.combo_fuente_es = QComboBox()
-        self.combo_fuente_es.addItems(["jmdict", "marianmt", "ollama", "deepl", "manual", "traduccion_auto"])
+        self.combo_fuente_es.addItems([
+            "jmdict", "wiktionary", "katakana_en", "marianmt", "ollama", "deepl", "manual", "traduccion_auto"
+        ])
         self.check_usually_kana = QCheckBox("Normalmente en kana (uk)")
         self.txt_nota = QTextEdit()
         self.txt_nota.setMaximumHeight(60)
@@ -400,6 +404,8 @@ class AddWordDialog(QDialog):
         self._candidato_seleccionado_ui(self.lista_resultados.item(0))
 
     def _candidato_seleccionado_ui(self, item):
+        if item is None:
+            return
         word_id = item.data(Qt.UserRole)
         candidato = next((c for c in self._candidatos if c.word_id == word_id), None)
         if candidato:
@@ -414,8 +420,12 @@ class AddWordDialog(QDialog):
         self.spin_jlpt.setValue(c.jlpt or 0)
         self.txt_significado_en.setPlainText(c.significado_en)
         self.txt_significado_es.setPlainText(c.significado_es or "")
-        self.combo_fuente_es.setCurrentText(c.fuente_es or "jmdict")
+        fuente = c.fuente_es or "jmdict"
+        if self.combo_fuente_es.findText(fuente) < 0:
+            self.combo_fuente_es.addItem(fuente)
+        self.combo_fuente_es.setCurrentText(fuente)
         self.check_usually_kana.setChecked(c.usually_kana)
+        self.txt_nota.setPlainText(c.nota or "")
         self.tab_detalles.setEnabled(True)
         self.tab_furigana.setEnabled(True)
         self.btn_ok.setEnabled(True)
@@ -506,6 +516,7 @@ class AddWordDialog(QDialog):
                     """, (word_id, seg['texto'], seg['lectura'], seg['es_kanji'], i))
 
             self.db_conn.commit()
+            self._word_id_guardado = word_id
             self.palabra_guardada.emit(word_id)
             self.accept()
 

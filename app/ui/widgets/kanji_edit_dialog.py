@@ -55,7 +55,7 @@ class KanjiEditDialog(QDialog):
         group_layout.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
 
         self.txt_caracter = QLineEdit()
-        self.txt_caracter.setMaxLength(1)
+        self.txt_caracter.setMaxLength(2)
         self.txt_caracter.setToolTip("Un solo carácter kanji")
 
         self.txt_onyomi = QLineEdit()

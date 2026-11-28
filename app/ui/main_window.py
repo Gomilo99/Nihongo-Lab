@@ -83,6 +83,9 @@ class MainWindow(QMainWindow):
             self.control_traduccion.traduccion_actualizada.connect(
                 self._traduccion_actualizada
             )
+            self.control_traduccion.traduccion_fallida.connect(
+                self._traduccion_fallida
+            )
         
         # Agregar vistas al stack
         self.stacked_views.addWidget(self.randomizer_view) # index 0
@@ -106,9 +109,6 @@ class MainWindow(QMainWindow):
         # Secciones que deben recargarse al entrar desde el sidebar
         self._refreshable_sections = {"kanji", "dict", "lists", "phrases"}
 
-        for label in self.findChildren(QLabel):
-            label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        
         self.apply_theme(self.current_theme)
 
         # Re-aplica el tema automático si el sistema cambia de claro a oscuro.
@@ -240,19 +240,12 @@ class MainWindow(QMainWindow):
     def _traduccion_actualizada(self, word_id: int, translation: str):
         """Refresca la ficha abierta y el diccionario tras una traducción."""
         self.detail_view.update_translation(word_id, translation)
-        self.dictionary_view.detail.update_translation(word_id, translation)
-        # Refresca la fila visible del diccionario para actualizar la tarjeta.
-        item = self.dictionary_view.results.currentItem()
-        if item is not None and item.data(Qt.UserRole) == word_id:
-            fila = self.dictionary_view.db_conn.execute(
-                "SELECT id, texto, lectura_kana, romaji, jlpt, tipo, "
-                "significado_es, significado_en FROM word WHERE id = ?",
-                (word_id,),
-            ).fetchone()
-            if fila is not None:
-                self.dictionary_view._rows[word_id] = fila
-                item.setData(ROW_ROLE, dict(fila))
-                self.dictionary_view.detail.show_row(fila)
+        self.dictionary_view.actualizar_fila_traduccion(word_id, translation)
+
+    def _traduccion_fallida(self, word_id: int, message: str):
+        """Restaura el texto previo en la ficha o diccionario si falla la traducción."""
+        self.detail_view.handle_translation_error(word_id, message)
+        self.dictionary_view.detail.handle_translation_error(word_id, message)
 
     def _translation_progress(self, done, total):
         self.translation_progress.setRange(0, max(total, 1))
@@ -406,3 +399,10 @@ class MainWindow(QMainWindow):
             )
             QMessageBox.information(self, f"Editar Kanji: {row['caracter']}", 
                 info + "\n\n(Función de edición completa pendiente)")
+
+    def closeEvent(self, event):
+        if self.control_traduccion is not None:
+            self.control_traduccion.cancelar()
+        if hasattr(self, "detail_view") and hasattr(self.detail_view, "panel_conjugacion"):
+            self.detail_view.panel_conjugacion.detener_tareas()
+        super().closeEvent(event)

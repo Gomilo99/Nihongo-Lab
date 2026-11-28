@@ -547,7 +547,10 @@ def _formas_suru(escritura: str, lectura: str, infinitivo: Optional[str]):
 
 
 def _formas_kuru(escritura: str, lectura: str, infinitivo: Optional[str]):
-    base_e = escritura[:-1] if escritura.endswith("る") else escritura
+    if escritura == "くる":
+        base_e = ""
+    else:
+        base_e = escritura[:-1] if escritura.endswith("る") else escritura
     # (sufijo escritura, sufijo lectura) por forma.
     sufijos = {
         "diccionario": ("る", "る"),

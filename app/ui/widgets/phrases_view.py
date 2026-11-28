@@ -196,7 +196,11 @@ class PhrasesView(QWidget):
         self.status.setText(f"{len(rows)} frases guardadas.")
 
     def _card_clicked(self, item):
+        if item is None:
+            return
         phrase_id = item.data(Qt.UserRole)
+        if phrase_id is None:
+            return
         phrase = self.db_conn.execute(
             "SELECT * FROM oracion WHERE id = ?", (phrase_id,)
         ).fetchone()
@@ -222,24 +226,29 @@ class PhrasesView(QWidget):
             self.status.setText("Escribe una frase en japonés antes de guardar.")
             return
         values = (japanese, self.translation.text().strip(), self.origin.currentText())
-        if self._phrase_id is None:
-            cursor = self.db_conn.execute(
-                "INSERT INTO oracion (texto_ja, traduccion_es, origen) VALUES (?, ?, ?)",
-                values,
-            )
-            phrase_id = cursor.lastrowid
-        else:
-            phrase_id = self._phrase_id
-            self.db_conn.execute(
-                "UPDATE oracion SET texto_ja = ?, traduccion_es = ?, origen = ? WHERE id = ?",
-                (*values, phrase_id),
-            )
-            self.db_conn.execute("DELETE FROM oracion_tag WHERE oracion_id = ?", (phrase_id,))
-            self.db_conn.execute("DELETE FROM oracion_word WHERE oracion_id = ?", (phrase_id,))
+        try:
+            if self._phrase_id is None:
+                cursor = self.db_conn.execute(
+                    "INSERT INTO oracion (texto_ja, traduccion_es, origen) VALUES (?, ?, ?)",
+                    values,
+                )
+                phrase_id = cursor.lastrowid
+            else:
+                phrase_id = self._phrase_id
+                self.db_conn.execute(
+                    "UPDATE oracion SET texto_ja = ?, traduccion_es = ?, origen = ? WHERE id = ?",
+                    (*values, phrase_id),
+                )
+                self.db_conn.execute("DELETE FROM oracion_tag WHERE oracion_id = ?", (phrase_id,))
+                self.db_conn.execute("DELETE FROM oracion_word WHERE oracion_id = ?", (phrase_id,))
 
-        self._link_words(phrase_id, japanese)
-        self._save_tags(phrase_id)
-        self.db_conn.commit()
+            self._link_words(phrase_id, japanese)
+            self._save_tags(phrase_id)
+            self.db_conn.commit()
+        except Exception as exc:
+            self.db_conn.rollback()
+            self.status.setText(f"No se pudo guardar la frase: {exc}")
+            return
         self.status.setText("Frase guardada y palabras relacionadas actualizadas.")
         self._clear_form()
         self.toggle_form_btn.setChecked(False)

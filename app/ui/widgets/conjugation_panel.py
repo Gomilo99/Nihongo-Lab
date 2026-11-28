@@ -50,30 +50,37 @@ PESTANAS = (
 class _HiloOllama(QThread):
     """Ejecuta la consulta de red a Ollama sin bloquear la interfaz."""
 
-    completado = Signal(dict)
-    fallido = Signal(str)
+    completado = Signal(object, dict)
+    fallido = Signal(object, str)
 
-    def __init__(self, cliente: ConjugadorOllama, verbo, lectura, significado):
-        super().__init__()
+    def __init__(self, cliente: ConjugadorOllama, word_id, verbo, lectura, significado, parent=None):
+        super().__init__(parent)
         self._cliente = cliente
+        self._word_id = word_id
         self._verbo = verbo
         self._lectura = lectura
         self._significado = significado
 
     def run(self):  # pragma: no cover - requiere red
+        if self.isInterruptionRequested():
+            return
         try:
             datos = conjugar_con_reintentos(
                 self._cliente, self._verbo, self._lectura, self._significado
             )
         except Exception as exc:  # noqa: BLE001 - nunca debe romper la UI
-            self.fallido.emit(f"Error al consultar Ollama: {exc}")
+            if not self.isInterruptionRequested():
+                self.fallido.emit(self._word_id, f"Error al consultar Ollama: {exc}")
+            return
+        if self.isInterruptionRequested():
             return
         if datos:
-            self.completado.emit(datos)
+            self.completado.emit(self._word_id, datos)
         else:
             self.fallido.emit(
+                self._word_id,
                 self._cliente.ultimo_error
-                or "Ollama no devolvió conjugaciones válidas."
+                or "Ollama no devolvió conjugaciones válidas.",
             )
 
 
@@ -291,7 +298,7 @@ class PanelConjugacion(QWidget):
             return escape(escritura)
         raiz = forma.get("raiz") or ""
         sufijo = forma.get("sufijo") or ""
-        if not sufijo:
+        if not sufijo or (raiz + sufijo != escritura):
             return escape(escritura)
         color_raiz = palette.get("text_main", "#2B2B2B")
         color_sufijo = palette.get("accent", "#E03C31")
@@ -333,25 +340,37 @@ class PanelConjugacion(QWidget):
         )
         self._hilo = _HiloOllama(
             self.servicio.ollama,
+            self._word_id,
             self._datos.get("verbo"),
             self._datos.get("lectura"),
             None,
+            parent=self,
         )
         self._hilo.completado.connect(self._ia_completada)
         self._hilo.fallido.connect(self._ia_fallida)
         self._hilo.finished.connect(self._ia_finalizada)
         self._hilo.start()
 
-    def _ia_completada(self, datos: dict):
-        if self._word_id is not None:
-            guardar_conjugaciones(self.db_conn, self._word_id, datos)
-        self._datos = datos
-        self._actualizar_cabecera()
-        self._render()
+    def _ia_completada(self, word_id, datos: dict):
+        if word_id is not None:
+            guardar_conjugaciones(self.db_conn, word_id, datos)
+        if self._word_id == word_id:
+            self._datos = datos
+            self._actualizar_cabecera()
+            self._render()
 
-    def _ia_fallida(self, mensaje: str):
-        self.aviso.setText(mensaje)
+    def _ia_fallida(self, word_id, mensaje: str):
+        if self._word_id == word_id:
+            self.aviso.setText(mensaje)
 
     def _ia_finalizada(self):
         self.btn_ollama.setEnabled(True)
-        self._hilo = None
+        if self._hilo is not None:
+            self._hilo.deleteLater()
+            self._hilo = None
+
+    def detener_tareas(self):
+        """Espera brevemente a que termine el hilo de Ollama antes de cerrar."""
+        if self._hilo is not None and self._hilo.isRunning():
+            self._hilo.requestInterruption()
+            self._hilo.wait(2500)

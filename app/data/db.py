@@ -36,19 +36,25 @@ def _copia_semilla(destino: Path) -> bool:
     recursos = directorio_recursos()
     if destino.exists() and destino.stat().st_size > 0:
         return False
+    temporal = destino.with_suffix(destino.suffix + ".tmp")
     try:
         destino.parent.mkdir(parents=True, exist_ok=True)
         semilla_gz = recursos / "nihongo_lab.db.gz"
         if semilla_gz.exists() and semilla_gz.stat().st_size > 0:
-            with gzip.open(semilla_gz, "rb") as origen, open(destino, "wb") as salida:
+            with gzip.open(semilla_gz, "rb") as origen, open(temporal, "wb") as salida:
                 shutil.copyfileobj(origen, salida)
+            temporal.replace(destino)
             return True
         semilla = recursos / "nihongo_lab.db"
         if semilla.exists() and semilla.resolve() != destino.resolve():
-            shutil.copy2(semilla, destino)
+            shutil.copy2(semilla, temporal)
+            temporal.replace(destino)
             return True
     except OSError:
-        pass
+        try:
+            temporal.unlink(missing_ok=True)
+        except OSError:
+            pass
     return False
 
 
@@ -257,6 +263,8 @@ def init_db() -> None:
 
 
 def registrar_palabra_consultada(conn, word_id: int) -> None:
+    if word_id is None:
+        return
     conn.execute(
         """
         INSERT INTO historial_busqueda (word_id, ultima_vez, veces)

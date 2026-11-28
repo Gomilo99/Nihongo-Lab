@@ -225,9 +225,9 @@ class RefinadorOllama:
         resultado: dict[int, dict] = {}
         for indice, fila in enumerate(palabras):
             word_id = int(fila[0])
-            dato = por_id.get(word_id) or (
-                datos[indice] if indice < len(datos) else None
-            )
+            dato = por_id.get(word_id)
+            if dato is None and indice < len(datos) and datos[indice].get("id") is None:
+                dato = datos[indice]
             if dato:
                 resultado[word_id] = dato
         return resultado

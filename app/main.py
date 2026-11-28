@@ -1,12 +1,12 @@
 import sys
-import io
 from pathlib import Path
 
 # Configurar stdout para evitar errores de codificación en consola. En builds
 # con ventana (--windowed) sys.stdout puede ser None, así que se comprueba.
 if sys.stdout is not None:
     try:
-        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+        if (getattr(sys.stdout, "encoding", "") or "").lower() != "utf-8":
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
 sys.path.append(str(Path(__file__).parent.parent))

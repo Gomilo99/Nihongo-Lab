@@ -164,7 +164,8 @@ class ConjugadorOllama:
                 detalle = respuesta.json().get("error", "")
             except (ValueError, AttributeError):
                 detalle = getattr(exc.response, "text", "") or ""
-            self.ultimo_error = f"Ollama respondió {exc.response.status_code}: {detalle}".strip()
+            status = exc.response.status_code if exc.response is not None else "?"
+            self.ultimo_error = f"Ollama respondió {status}: {detalle}".strip()
             return None
         except (requests.RequestException, ValueError) as exc:
             self.ultimo_error = f"Error de conexión con Ollama: {exc}"

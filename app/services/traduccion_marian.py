@@ -45,13 +45,12 @@ class TraductorMarian:
             return True
         if self._disponible is not None:
             return self._disponible
-        try:
-            import torch  # noqa: F401
-            import transformers  # noqa: F401
+        import importlib.util
 
-            self._disponible = True
-        except Exception:
-            self._disponible = False
+        self._disponible = (
+            importlib.util.find_spec("transformers") is not None
+            and importlib.util.find_spec("torch") is not None
+        )
         return self._disponible
 
     def _cargar_modelo(self) -> None:
@@ -124,7 +123,7 @@ class TraductorMarian:
         if not faltantes:
             return resultados
         try:
-            traducidos = self._traducir_lote(faltantes)
+            traducidos = list(self._traducir_lote(faltantes) or [])
         except Exception as exc:
             self._emitir_error(f"No se pudo traducir con MarianMT: {exc}")
             return resultados
@@ -155,7 +154,7 @@ class TraductorMarian:
                 "MarianMT no está instalado (faltan transformers/torch)."
             )
             return 0
-        lote = tamano_lote or self.tamano_lote
+        lote = max(1, tamano_lote or self.tamano_lote)
         # limite=0 -> sin límite (pasar -1 a SQLite para no limitar)
         filas = self._pendientes(limite if limite > 0 else -1)
         total = len(filas)

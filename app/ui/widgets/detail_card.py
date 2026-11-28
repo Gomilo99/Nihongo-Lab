@@ -16,6 +16,8 @@ class DetailCardView(QWidget):
         super().__init__()
         self.db_conn = db_conn
         self.control_traduccion = control_traduccion
+        self._word_id = None
+        self._significado_es_previo = ""
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 20, 30, 20)
@@ -30,8 +32,9 @@ class DetailCardView(QWidget):
 
         self.btn_editar = QPushButton("Editar")
         self.btn_editar.setToolTip("Editar esta palabra (Ctrl+E)")
-        self.btn_editar.clicked.connect(lambda: self.edit_requested.emit(self._word_id))
+        self.btn_editar.clicked.connect(self._emitir_editar)
         self.btn_editar.setFixedWidth(80)
+        self.btn_editar.setEnabled(False)
         header_row.addWidget(self.btn_editar)
 
         header_row.addStretch()
@@ -41,7 +44,7 @@ class DetailCardView(QWidget):
         from PySide6.QtGui import QShortcut, QKeySequence
         shortcut_editar = QShortcut(QKeySequence("Ctrl+E"), self)
         shortcut_editar.setContext(Qt.WidgetWithChildrenShortcut)
-        shortcut_editar.activated.connect(lambda: self.edit_requested.emit(self._word_id))
+        shortcut_editar.activated.connect(self._emitir_editar)
 
         # ── Recuadro central (más compacto) ──────────────────────────────
         self.big_box = QFrame()
@@ -165,13 +168,21 @@ class DetailCardView(QWidget):
 
     # ── Carga de datos ────────────────────────────────────────────────────
 
+    def _emitir_editar(self):
+        if self._word_id is not None:
+            self.edit_requested.emit(self._word_id)
+
     def show_word(self, word_id):
+        if word_id is None:
+            return
         cursor = self.db_conn.cursor()
         cursor.execute("SELECT * FROM word WHERE id = ?", (word_id,))
         word = cursor.fetchone()
         if not word:
             return
         self._word_id = word_id
+        self.btn_editar.setEnabled(True)
+        self.lista_status.clear()
         self._load_lists()
 
         self.lbl_big_text.setText(word["texto"])
@@ -212,10 +223,18 @@ class DetailCardView(QWidget):
         # Significados
         sig_es = word["significado_es"]
         if not sig_es:
-            self.lbl_significado_es.setText("Traduciendo…")
-            if self.control_traduccion and word["significado_en"]:
+            self._significado_es_previo = "Traducción pendiente"
+            if (
+                self.control_traduccion
+                and word["significado_en"]
+                and self.control_traduccion.marian.disponible()
+            ):
+                self.lbl_significado_es.setText("Traduciendo…")
                 self.control_traduccion.traducir_prioritaria(word_id, word["significado_en"])
+            else:
+                self.lbl_significado_es.setText("Traducción pendiente")
         else:
+            self._significado_es_previo = sig_es
             self.lbl_significado_es.setText(sig_es)
         self.lbl_significado_en.setText(word["significado_en"] or "")
 
@@ -234,7 +253,15 @@ class DetailCardView(QWidget):
 
     def update_translation(self, word_id, translation):
         if getattr(self, "_word_id", None) == word_id:
+            self._significado_es_previo = translation
             self.lbl_significado_es.setText(translation)
+
+    def handle_translation_error(self, word_id, message):
+        if getattr(self, "_word_id", None) == word_id:
+            self.lbl_significado_es.setText(
+                self._significado_es_previo or "Traducción pendiente"
+            )
+            self.lista_status.setText(message)
 
     def _configurar_precision(self, tipo, texto):
         """Ajusta los controles de precisión al tipo de palabra cargada."""
@@ -264,6 +291,9 @@ class DetailCardView(QWidget):
         word_id = getattr(self, "_word_id", None)
         if word_id is None or not self.control_traduccion:
             return
+        actual = self.lbl_significado_es.text()
+        if actual and not actual.endswith("…"):
+            self._significado_es_previo = actual
         self.lbl_significado_es.setText("Re-traduciendo con DeepL…")
         self.control_traduccion.lanzar_retranslate_deepl(word_id)
 
@@ -272,6 +302,9 @@ class DetailCardView(QWidget):
         if word_id is None or not self.control_traduccion:
             return
         categoria = self.combo_categoria.currentData() or "culturales"
+        actual = self.lbl_significado_es.text()
+        if actual and not actual.endswith("…"):
+            self._significado_es_previo = actual
         self.lbl_significado_es.setText("Refinando con Ollama…")
         self.control_traduccion.lanzar_retranslate_ollama(word_id, categoria)
 
@@ -321,7 +354,7 @@ class DetailCardView(QWidget):
         word_id = getattr(self, "_word_id", None)
         if not name or word_id is None:
             return
-        color = QColorDialog.getColor()
+        color = QColorDialog.getColor(parent=self)
         if not color.isValid():
             return
         self.db_conn.execute(
@@ -341,7 +374,7 @@ class DetailCardView(QWidget):
 
     def _add_to_selected_list(self):
         lista_id = self.lista_combo.currentData()
-        if lista_id is None or not hasattr(self, "_word_id"):
+        if lista_id is None or self._word_id is None:
             return
         self.db_conn.execute(
             "INSERT OR IGNORE INTO lista_word (lista_id, word_id) VALUES (?, ?)",

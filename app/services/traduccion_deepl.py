@@ -49,6 +49,7 @@ class TraductorDeepL:
         self.reintentos = max(1, reintentos)
         self.ultimo_error = ""
         self._cliente = None
+        self._cliente_clave = ""
         self._ultimo_texto_ = ""
 
     # ── Cuota ────────────────────────────────────────────────────────────
@@ -91,58 +92,39 @@ class TraductorDeepL:
 
     def obtener_uso_real(self) -> dict:
         """Obtiene el uso real de caracteres desde la API de DeepL."""
+        local_usados = self.caracteres_usados()
         try:
-            import deepl
-            clave = self._obtener_clave()
-            if not clave:
-                return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
-            cliente = deepl.Translator(self._obtener_clave())
+            cliente = self._obtener_cliente()
             usage = cliente.get_usage()
+            char_usage = getattr(usage, "character", None)
+            if char_usage is None or char_usage.count is None or char_usage.limit is None:
+                return {
+                    "count": local_usados,
+                    "limit": self.limite_mensual,
+                    "remaining": max(0, self.limite_mensual - local_usados),
+                }
             return {
-                "count": usage.character.count,
-                "limit": usage.character.limit,
-                "remaining": usage.character.limit - usage.character.count
+                "count": char_usage.count,
+                "limit": char_usage.limit,
+                "remaining": max(0, char_usage.limit - char_usage.count),
             }
         except Exception:
-            return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
-
-    def disponible(self) -> bool:
-        """True si hay un traductor inyectado o si la librería ``deepl`` está."""
-        if self._traducir_fn is not None:
-            return True
-        try:
-            import deepl  # noqa: F401
-
-            return bool(self._obtener_clave())
-        except Exception:
-            return False
-
-    def obtener_uso_real(self) -> dict:
-        """Obtiene el uso real de caracteres desde la API de DeepL."""
-        try:
-            import deepl
-            clave = self._obtener_clave()
-            if not clave:
-                return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
-            cliente = deepl.Translator(self._obtener_clave())
-            usage = cliente.get_usage()
             return {
-                "count": usage.character.count,
-                "limit": usage.character.limit,
-                "remaining": usage.character.limit - usage.character.count
+                "count": local_usados,
+                "limit": self.limite_mensual,
+                "remaining": max(0, self.limite_mensual - local_usados),
             }
-        except Exception:
-            return {"count": 0, "limit": self.limite_mensual, "remaining": self.limite_mensual}
 
     def _obtener_cliente(self):
-        if self._cliente is not None:
-            return self._cliente
         import deepl
 
         clave = self._obtener_clave()
         if not clave:
             raise ErrorDeepL("Falta la clave de API de DeepL. Configúrala en Ajustes o variable DEEPL_AUTH_KEY.")
+        if self._cliente is not None and self._cliente_clave == clave:
+            return self._cliente
         self._cliente = deepl.Translator(clave)
+        self._cliente_clave = clave
         return self._cliente
 
     def _traducir(self, texto: str) -> str:

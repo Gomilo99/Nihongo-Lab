@@ -137,6 +137,7 @@ class KanjiIndexView(QWidget):
         ).fetchall()
 
         self.results.clear()
+        self.btn_editar_kanji.setEnabled(False)
         for row in rows:
             item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
@@ -147,7 +148,11 @@ class KanjiIndexView(QWidget):
         self.status.setText(f"{len(rows)} kanji encontrados.")
 
     def _card_clicked(self, item):
+        if item is None:
+            return
         kanji_id = item.data(Qt.UserRole)
+        if kanji_id is None:
+            return
         self.kanji_selected.emit(kanji_id)
         self.btn_editar_kanji.setEnabled(True)
 
@@ -312,6 +317,8 @@ class ListsView(QWidget):
             self._reload_words()
 
     def _show_list(self, item):
+        if item is None:
+            return
         self._current_list_id = item.data(Qt.UserRole)
         self.words_list.setVisible(True)
         self.words_status.setVisible(True)
@@ -355,7 +362,11 @@ class ListsView(QWidget):
         self.words_status.setText(f"{len(rows)} palabras.")
 
     def _word_clicked(self, item):
+        if item is None:
+            return
         word_id = item.data(Qt.UserRole)
+        if word_id is None:
+            return
         registrar_palabra_consultada(self.db_conn, word_id)
         self.word_selected.emit(word_id)
 
