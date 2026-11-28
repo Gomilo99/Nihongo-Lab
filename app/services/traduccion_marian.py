@@ -53,13 +53,23 @@ class TraductorMarian:
         )
         return self._disponible
 
+    def _ruta_modelo(self) -> str:
+        """Usa la copia local preparada en el primer arranque, si existe."""
+        try:
+            from app.services.modelos_offline import ruta_local_modelo
+
+            return ruta_local_modelo() or self.NOMBRE_MODELO
+        except Exception:
+            return self.NOMBRE_MODELO
+
     def _cargar_modelo(self) -> None:
         if self._modelo is not None:
             return
         from transformers import MarianMTModel, MarianTokenizer
 
-        self._tokenizer = MarianTokenizer.from_pretrained(self.NOMBRE_MODELO)
-        self._modelo = MarianMTModel.from_pretrained(self.NOMBRE_MODELO)
+        modelo = self._ruta_modelo()
+        self._tokenizer = MarianTokenizer.from_pretrained(modelo)
+        self._modelo = MarianMTModel.from_pretrained(modelo)
         try:
             import torch
 

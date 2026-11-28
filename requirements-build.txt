@@ -1,2 +1,6 @@
-# Solo para empaquetar el .exe (desarrollo).
+# Dependencias de empaquetado (desarrollo).
 pyinstaller>=6.11
+nuitka>=2.4
+
+# Nuitka además necesita compilador C (MSVC en Windows).
+# Firma de ejecutables (opcional): signtool del Windows SDK, no se instala por pip.

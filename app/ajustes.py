@@ -16,6 +16,7 @@ _POR_DEFECTO: dict = {
     "tema": "auto",
     "traduccion_masiva": False,
     "deepl_api_key": "",
+    "modelos_autodescarga": True,
 }
 
 

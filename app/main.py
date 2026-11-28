@@ -32,6 +32,12 @@ def main():
     # Iniciar UI
     app = QApplication(sys.argv)
 
+    # Build completa: prepara los modelos offline una sola vez. En el cliente
+    # y sin red simplemente no hace nada y la app sigue siendo totalmente usable.
+    from app.ui.modelos_inicio import preparar_modelos_en_inicio
+
+    preparar_modelos_en_inicio()
+
     window = MainWindow(db_conn, control_traduccion)
     window.show()
 

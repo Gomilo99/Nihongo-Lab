@@ -1,33 +1,58 @@
-"""Empaqueta Nihongo Lab en un único ``.exe`` con PyInstaller.
+"""Empaqueta Nihongo Lab con PyInstaller o Nuitka (build desarrollo y cliente).
 
-El ejecutable resultante es portable: incluye el código, los recursos de la
-interfaz, el esquema SQL y una copia comprimida de ``nihongo_lab.db``. En el
-primer arranque esa base se restaura en la carpeta del ejecutable (o en
-``%APPDATA%\\NihongoLab`` si la carpeta no admite escritura), de modo que los
-cambios del usuario (tema, frases, listas...) persisten entre ejecuciones.
+Dos perfiles, dos backends:
+
+==================  =========================================================
+Perfil ``desarrollo``   completa: Ollama/DeepL/MarianMT opcionales y descarga de
+                        modelos en el primer arranque.
+Perfil ``cliente``      solo datos locales: sin red, sin Ollama y sin modelos.
+==================  =========================================================
+
+El paquete incluye siempre código, recursos de la interfaz, esquema SQL, el
+manifiesto de modelos y, salvo ``--sin-db``, una copia comprimida de
+``nihongo_lab.db`` que se restaura en el primer arranque. El modelo MarianMT no
+se empaqueta por defecto (cientos de MB): se descarga ordenadamente según el
+manifiesto, salvo que se use ``--incluir-modelos``.
+
+Por defecto se genera una carpeta (``--modo onedir``), no un archivo único:
+evita la auto-extracción en %TEMP% que dispara muchos antivirus y hace que el
+arranque sea mucho más rápido. ``--modo onefile`` sigue disponible si se
+necesita un ejecutable portable.
 
 Ejemplos:
 
-    python scripts\\construir_exe.py              # versión completa
-    python scripts\\construir_exe.py --cliente    # versión cliente: sin red ni Ollama
-    python scripts\\construir_exe.py --consola    # deja la consola visible (depuración)
-    python scripts\\construir_exe.py --sin-db     # no incluye la base de datos
-
-Salida: ``dist\\Nihongo Lab.exe`` o ``dist\\Nihongo Lab Cliente.exe``.
+    python scripts\\construir_exe.py                              # desarrollo
+    python scripts\\construir_exe.py --cliente                    # cliente
+    python scripts\\construir_exe.py --backend nuitka              # compilado C
+    python scripts\\construir_exe.py --modo onefile --verificar    # portable + prueba
+    python scripts\\construir_exe.py --dry-run --backend nuitka     # solo muestra el comando
 """
 
 from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
+import json
 import os
+import platform
 import shutil
 import sqlite3
+import subprocess
 import sys
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 RAIZ = Path(__file__).resolve().parent.parent
-SEP = ";"  # Separador de --add-data en Windows.
+SEP = ";" if os.name == "nt" else ":"
+NOMBRES = {"desarrollo": "Nihongo Lab", "cliente": "Nihongo Lab Cliente"}
+
+# Se importa desde scripts/ (raíz del proyecto en sys.path).
+if str(RAIZ) not in sys.path:
+    sys.path.insert(0, str(RAIZ))
+from app.services.modelos_offline import MANIFEST as MANIFESTO_MODELOS  # noqa: E402
 
 # Módulos que nunca se usan en tiempo de ejecución de la app.
 EXCLUIR_COMUN = (
@@ -38,6 +63,9 @@ EXCLUIR_COMUN = (
     "sudachipy",
     "sudachidict_core",
     "sudachidict_full",
+    "transformers",
+    "torch",
+    "huggingface_hub",
     "PySide6.QtWebEngineCore",
     "PySide6.QtWebEngineWidgets",
     "PySide6.QtQuick",
@@ -62,33 +90,103 @@ EXCLUIR_CLIENTE = EXCLUIR_COMUN + (
     "numpy",
 )
 
+NOTAS_ANTIVIRUS = (
+    "UPX desactivado por defecto (--upx para activarlo).",
+    "Sin ofuscación ni carga de código remoto: solo módulos locales.",
+    "Firma el ejecutable con un certificado (--firmar) para reducir avisos.",
+    "Distribuye la carpeta onedir completada; no copies solo el .exe.",
+)
 
-def _comprobar_pyinstaller() -> None:
+
+@dataclass
+class Contexto:
+    perfil: str = "desarrollo"
+    backend: str = "pyinstaller"
+    modo: str = "onedir"
+    consola: bool = False
+    sin_db: bool = False
+    db: Path | None = None
+    incluir_modelos: bool = False
+    upx: bool = False
+    firmar: bool = False
+    dry_run: bool = False
+    verificar: bool = False
+
+    @property
+    def cliente(self) -> bool:
+        return self.perfil == "cliente"
+
+    @property
+    def nombre(self) -> str:
+        return NOMBRES[self.perfil]
+
+    @property
+    def exclusiones(self) -> tuple[str, ...]:
+        return EXCLUIR_CLIENTE if self.cliente else EXCLUIR_COMUN
+
+    @property
+    def destino(self) -> Path:
+        """Carpeta o archivo principal dentro de ``dist``."""
+        sufijo = "" if self.modo == "onedir" else ".exe"
+        return RAIZ / "dist" / f"{self.nombre}{sufijo}"
+
+
+
+def localizar_ejecutable(ctx: Contexto) -> Path:
+    """Busca el .exe generado (Nuitka nombra la carpeta de forma distinta)."""
+    nombre_exe = f"{ctx.nombre}.exe"
+    candidatos = [
+        ctx.destino / nombre_exe,
+        RAIZ / "dist" / nombre_exe,
+        RAIZ / "dist" / f"{ctx.nombre}.dist" / nombre_exe,
+        RAIZ / "dist" / "run_app.dist" / nombre_exe,
+    ]
+    for candidato in candidatos:
+        if candidato.is_file():
+            return candidato
+    if ctx.dry_run:
+        return candidatos[0]
+    return candidatos[0]
+
+
+def hash_archivo(ruta: Path) -> str:
+    digest = hashlib.sha256()
+    with open(ruta, "rb") as archivo:
+        for bloque in iter(lambda: archivo.read(1024 * 1024), b""):
+            digest.update(bloque)
+    return digest.hexdigest()
+
+
+def _comprobar_backend(backend: str) -> None:
+    modulo = "PyInstaller" if backend == "pyinstaller" else "nuitka"
     try:
-        import PyInstaller  # noqa: F401
+        __import__(modulo)
     except ImportError:
         print(
-            "Falta PyInstaller. Instálalo con:\n"
-            "    python -m pip install -r requirements-build.txt"
+            f"Falta {modulo} en el intérprete que ejecuta este script:\n"
+            f"    {sys.executable}\n"
+            f"Instálalo con ese mismo intérprete:\n"
+            f'    "{sys.executable}" -m pip install -r requirements-build.txt\n'
+            f"Si usas Nuitka, para instalar solo esa dependencia:\n"
+            f'    "{sys.executable}" -m pip install nuitka\n'
+            f"Nota: Nuitka también necesita un compilador C (MSVC en Windows)."
         )
         raise SystemExit(1)
 
 
-def preparar_semilla(origen: Path | None = None) -> Path | None:
+def preparar_semilla(origen: Path | None = None, destino: Path | None = None) -> Path | None:
     """Comprime la base indicada para empaquetarla como semilla restaurable.
 
-    ``origen`` por defecto es ``nihongo_lab.db`` en la raíz del proyecto: la
-    misma base que modificas desde ``python -m app.main`` o con los scripts de
-    carga. Puedes pasar otra ruta con ``--db`` (por ejemplo, la base que dejó
-    la versión completa en ``dist\\nihongo_lab.db``).
+    ``origen`` por defecto es ``nihongo_lab.db`` en la raíz del proyecto; puede
+    cambiarse con ``--db`` (por ejemplo, la base que dejó la build completa).
     """
     base = Path(origen) if origen is not None else (RAIZ / "nihongo_lab.db")
     if not base.exists() or base.stat().st_size == 0:
         print(f"Aviso: no se encontró la base {base}; se empaquetará sin base.")
         return None
 
-    destino = RAIZ / "build_seed" / "nihongo_lab.db.gz"
-    destino.parent.mkdir(parents=True, exist_ok=True)
+    semilla = Path(destino) if destino is not None else (RAIZ / "build_seed" / "nihongo_lab.db.gz")
+    semilla.parent.mkdir(parents=True, exist_ok=True)
 
     # Volcar el WAL para que el archivo .db esté completo antes de comprimirlo.
     try:
@@ -99,10 +197,172 @@ def preparar_semilla(origen: Path | None = None) -> Path | None:
         pass
 
     print(f"Comprimiendo base de datos ({base.stat().st_size / 1e6:.1f} MB)...")
-    with open(base, "rb") as origen, gzip.open(destino, "wb", compresslevel=6) as salida:
-        shutil.copyfileobj(origen, salida)
-    print(f"Semilla lista ({destino.stat().st_size / 1e6:.1f} MB): {destino}")
-    return destino
+    with open(base, "rb") as origen_fh, gzip.open(semilla, "wb", compresslevel=6) as salida:
+        shutil.copyfileobj(origen_fh, salida)
+    print(f"Semilla lista ({semilla.stat().st_size / 1e6:.1f} MB): {semilla}")
+    return semilla
+
+
+def preparar_recursos(ctx: Contexto) -> dict[str, Path]:
+    """Genera los archivos de marcador y el manifiesto de modelos del paquete."""
+    carpeta = RAIZ / "build"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    recursos: dict[str, Path] = {}
+
+    marca = carpeta / "empaquetado.flag"
+    marca.write_text("", encoding="utf-8")
+    recursos["marca"] = marca
+
+    if ctx.cliente:
+        cliente = carpeta / "modo_cliente.flag"
+        cliente.write_text("", encoding="utf-8")
+        recursos["cliente"] = cliente
+
+    manifiesto_modelos = carpeta / "modelos_manifest.json"
+    manifiesto_modelos.write_text(
+        json.dumps(MANIFESTO_MODELOS, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    recursos["modelos"] = manifiesto_modelos
+    return recursos
+
+
+def argumentos_pyinstaller(
+    ctx: Contexto, recursos: dict[str, Path], semilla: Path | None
+) -> list[str]:
+    mutar = RAIZ / "build"
+    argumentos = [
+        "--noconfirm",
+        "--clean",
+        f"--{ctx.modo}",
+        "--name", ctx.nombre,
+        "--paths", str(RAIZ),
+        "--distpath", str(RAIZ / "dist"),
+        "--workpath", str(mutar / "pyinstaller"),
+        "--specpath", str(mutar),
+        "--add-data", f"{RAIZ / 'app' / 'ui' / 'assets'}{SEP}app/ui/assets",
+        "--add-data", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}{SEP}app/data",
+        "--add-data", f"{recursos['marca']}{SEP}.",
+        "--add-data", f"{recursos['modelos']}{SEP}.",
+        "--hidden-import", "pykakasi",
+        "--hidden-import", "jaconv",
+        "--hidden-import", "PySide6.QtCore",
+        "--hidden-import", "PySide6.QtGui",
+        "--hidden-import", "PySide6.QtWidgets",
+    ]
+    if ctx.upx is False:
+        argumentos.append("--noupx")
+    if not ctx.consola:
+        argumentos.append("--windowed")
+    if semilla is not None:
+        argumentos += ["--add-data", f"{semilla}{SEP}."]
+    if ctx.cliente:
+        argumentos += ["--add-data", f"{recursos['cliente']}{SEP}."]
+    if ctx.incluir_modelos:
+        modelos = RAIZ / "build_seed" / "modelos"
+        argumentos += ["--add-data", f"{modelos}{SEP}modelos"]
+    for modulo in ctx.exclusiones:
+        argumentos += ["--exclude-module", modulo]
+    argumentos.append(str(RAIZ / "run_app.py"))
+    return argumentos
+
+
+def argumentos_nuitka(
+    ctx: Contexto, recursos: dict[str, Path], semilla: Path | None
+) -> list[str]:
+    argumentos = [
+        "--mode=standalone",
+        "--assume-yes-for-downloads",
+        "--enable-plugin=pyside6",
+        "--output-dir", str(RAIZ / "dist"),
+        "--output-filename", f"{ctx.nombre}.exe",
+        "--include-data-dir", f"{RAIZ / 'app' / 'ui' / 'assets'}=app/ui/assets",
+        "--include-data-file", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}=app/data/esquema.sql",
+        "--include-data-file", f"{recursos['marca']}=empaquetado.flag",
+        "--include-data-file", f"{recursos['modelos']}=modelos_manifest.json",
+    ]
+    if not ctx.consola:
+        argumentos.append("--windows-disable-console")
+    if semilla is not None:
+        argumentos += ["--include-data-file", f"{semilla}=nihongo_lab.db.gz"]
+    if ctx.cliente:
+        argumentos += ["--include-data-file", f"{recursos['cliente']}=modo_cliente.flag"]
+    if ctx.incluir_modelos:
+        modelos = RAIZ / "build_seed" / "modelos"
+        argumentos += ["--include-data-dir", f"{modelos}=modelos"]
+    for modulo in ctx.exclusiones:
+        argumentos += ["--nofollow-import-to", modulo]
+    argumentos.append(str(RAIZ / "run_app.py"))
+    return argumentos
+
+
+def firmar_ejecutable(ctx: Contexto, ejecutable: Path) -> bool:
+    """Firma con signtool si hay certificado configurado; nunca bloquea el build."""
+    if not ctx.firmar:
+        return False
+    herramienta = os.environ.get("NIHONGO_SIGNTOOL", "signtool")
+    sha1 = os.environ.get("NIHONGO_CERT_SHA1", "")
+    if not sha1 or shutil.which(herramienta) is None:
+        print(
+            "Aviso: --firmar necesita NIHONGO_CERT_SHA1 y signtool en PATH; "
+            "se entrega sin firmar."
+        )
+        return False
+    comando = [
+        herramienta, "sign", "/sha1", sha1,
+        "/tr", "http://timestamp.digicert.com", "/td", "sha256",
+        "/fd", "sha256", str(ejecutable),
+    ]
+    try:
+        subprocess.run(comando, check=True)
+        return True
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"Aviso: no se pudo firmar el ejecutable: {exc}")
+        return False
+
+
+def escribir_manifiesto(
+    ctx: Contexto,
+    ejecutable: Path,
+    semilla: Path | None,
+    firmado: bool,
+) -> Path:
+    """Escribe el inventario del build junto al ejecutable (auditoría y AV)."""
+    datos: dict[str, Any] = {
+        "producto": "Nihongo Lab",
+        "perfil": ctx.perfil,
+        "backend": ctx.backend,
+        "modo": ctx.modo,
+        "consola": ctx.consola,
+        "python": platform.python_version(),
+        "plataforma": platform.platform(),
+        "generado_en": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "semilla": None,
+        "modelos": MANIFESTO_MODELOS if not ctx.cliente else {"version": 1, "modelos": []},
+        "recursos": [
+            "app/ui/assets",
+            "app/data/esquema.sql",
+            "empaquetado.flag",
+            "modelos_manifest.json",
+        ],
+        "exclusiones": list(ctx.exclusiones),
+        "upx": ctx.upx,
+        "firmado": firmado,
+        "notas_antivirus": list(NOTAS_ANTIVIRUS),
+    }
+    if semilla is not None and semilla.is_file() and not ctx.dry_run:
+        datos["semilla"] = {
+            "archivo": semilla.name,
+            "bytes": semilla.stat().st_size,
+            "sha256": hash_archivo(semilla),
+        }
+    if ctx.incluir_modelos:
+        datos["recursos"].append("modelos")
+
+    ruta = ejecutable.parent / f"manifiesto_{ctx.perfil}.json"
+    if not ctx.dry_run:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+    return ruta
 
 
 def construir(
@@ -110,84 +370,162 @@ def construir(
     consola: bool = False,
     sin_db: bool = False,
     db: Path | None = None,
+    *,
+    perfil: str | None = None,
+    backend: str = "pyinstaller",
+    modo: str = "onedir",
+    incluir_modelos: bool = False,
+    upx: bool = False,
+    firmar: bool = False,
+    dry_run: bool = False,
+    verificar: bool = False,
 ) -> Path:
-    _comprobar_pyinstaller()
-    from PyInstaller.__main__ import run
+    perfil_efectivo = "cliente" if cliente else (perfil or "desarrollo")
+    ctx = Contexto(
+        perfil=perfil_efectivo,
+        backend=backend,
+        modo=modo,
+        consola=consola,
+        sin_db=sin_db,
+        db=db,
+        incluir_modelos=incluir_modelos,
+        upx=upx,
+        firmar=firmar,
+        dry_run=dry_run,
+        verificar=verificar,
+    )
+    if ctx.perfil not in NOMBRES:
+        raise SystemExit(f"Perfil desconocido: {ctx.perfil}")
+    if ctx.backend not in {"pyinstaller", "nuitka"}:
+        raise SystemExit(f"Backend desconocido: {ctx.backend}")
+    if ctx.backend == "nuitka" and ctx.modo != "onedir":
+        raise SystemExit(
+            "Nuitka solo admite --modo onedir en este proyecto: en onefile los "
+            "recursos se extraen a una ruta temporal y no se pueden localizar."
+        )
+    if not ctx.dry_run:
+        _comprobar_backend(ctx.backend)
 
-    nombre = "Nihongo Lab Cliente" if cliente else "Nihongo Lab"
-    mutar = RAIZ / "build"
-    mutar.mkdir(parents=True, exist_ok=True)
+    recursos = preparar_recursos(ctx)
+    semilla = None
+    if not ctx.sin_db:
+        semilla = (
+            preparar_semilla(ctx.db) if not ctx.dry_run
+            else (RAIZ / "build_seed" / "nihongo_lab.db.gz")
+        )
+    if ctx.incluir_modelos and not (RAIZ / "build_seed" / "modelos").is_dir():
+        print(
+            "Aviso: --incluir-modelos no encontró build_seed/modelos; "
+            "ejecuta primero scripts\\preparar_modelos.py."
+        )
 
-    argumentos = [
-        "--noconfirm",
-        "--clean",
-        "--onefile",
-        "--name", nombre,
-        "--paths", str(RAIZ),
-        "--distpath", str(RAIZ / "dist"),
-        "--workpath", str(mutar / "pyinstaller"),
-        "--specpath", str(mutar),
-        "--add-data", f"{RAIZ / 'app' / 'ui' / 'assets'}{SEP}app/ui/assets",
-        "--add-data", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}{SEP}app/data",
-        "--hidden-import", "pykakasi",
-        "--hidden-import", "jaconv",
-    ]
-    if not consola:
-        argumentos.append("--windowed")
-
-    if not sin_db:
-        semilla = preparar_semilla(db)
-        if semilla is not None:
-            argumentos += ["--add-data", f"{semilla}{SEP}."]
-
-    if cliente:
-        marca = mutar / "modo_cliente.flag"
-        marca.write_text("", encoding="utf-8")
-        argumentos += ["--add-data", f"{marca}{SEP}."]
-
-    excluidos = EXCLUIR_CLIENTE if cliente else EXCLUIR_COMUN
-    for modulo in excluidos:
-        argumentos += ["--exclude-module", modulo]
-
-    argumentos.append(str(RAIZ / "run_app.py"))
-
-    print("Ejecutando PyInstaller...")
-    run(argumentos)
-
-    salida = RAIZ / "dist" / f"{nombre}.exe"
-    if salida.exists():
-        print(f"\nListo: {salida} ({salida.stat().st_size / 1e6:.1f} MB)")
+    if ctx.backend == "pyinstaller":
+        argumentos = argumentos_pyinstaller(ctx, recursos, semilla)
+        comando = [sys.executable, "-m", "PyInstaller", *argumentos]
     else:
-        print("\nPyInstaller terminó, pero no se encontró el ejecutable esperado.")
-    return salida
+        argumentos = argumentos_nuitka(ctx, recursos, semilla)
+        comando = [sys.executable, "-m", "nuitka", *argumentos]
+
+    print(f"Backend: {ctx.backend} | perfil: {ctx.perfil} | modo: {ctx.modo}")
+    print("Comando:", subprocess.list2cmdline(comando))
+    if ctx.dry_run:
+        print("--dry-run: no se ejecuta el empaquetado.")
+        ejecutable = localizar_ejecutable(ctx)
+        escribir_manifiesto(ctx, ejecutable, semilla, False)
+        return ejecutable
+
+    try:
+        subprocess.run(comando, check=True, cwd=str(RAIZ))
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f"El empaquetado falló (código {exc.returncode}).") from exc
+
+    ejecutable = localizar_ejecutable(ctx)
+    if not ejecutable.is_file():
+        raise SystemExit(
+            f"El empaquetado terminó pero no se encontró {ejecutable}."
+        )
+    firmado = firmar_ejecutable(ctx, ejecutable)
+    manifiesto = escribir_manifiesto(ctx, ejecutable, semilla, firmado)
+    print(f"\nListo: {ejecutable}")
+    print(f"Inventario: {manifiesto}")
+
+    if ctx.verificar:
+        verificador = Path(__file__).resolve().parent / "verificar_paquete.py"
+        verificacion = subprocess.run(
+            [sys.executable, str(verificador), "--exe", str(ejecutable),
+             "--perfil", ctx.perfil, "--modo", ctx.modo,
+             *(["--sin-db"] if ctx.sin_db else [])],
+            cwd=str(RAIZ),
+            check=False,
+        )
+        if verificacion.returncode != 0:
+            raise SystemExit("La verificación del paquete falló.")
+    return ejecutable
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Empaqueta Nihongo Lab en un único ejecutable."
+        description="Empaqueta Nihongo Lab (desarrollo o cliente) con PyInstaller/Nuitka."
+    )
+    parser.add_argument(
+        "--perfil", choices=sorted(NOMBRES), default="desarrollo",
+        help="desarrollo (por defecto) o cliente (solo datos locales).",
     )
     parser.add_argument(
         "--cliente", action="store_true",
-        help="Versión cliente: sin Ollama, sin traducción y sin dependencias de red.",
+        help="Alias de --perfil cliente (compatibilidad con versiones anteriores).",
     )
     parser.add_argument(
-        "--consola", action="store_true",
-        help="Mantiene la consola visible (útil para diagnosticar fallos).",
+        "--backend", choices=("pyinstaller", "nuitka"), default="pyinstaller",
+        help="PyInstaller (por defecto) o Nuitka (compilación a C).",
     )
     parser.add_argument(
-        "--sin-db", action="store_true",
-        help="No incluye la base de datos (el .exe se crea vacío).",
+        "--modo", choices=("onedir", "onefile"), default="onedir",
+        help="onedir por defecto (mejor para antivirus); onefile da un único .exe.",
+    )
+    parser.add_argument(
+        "--consola", action="store_true", help="Mantiene la consola visible (depuración)."
+    )
+    parser.add_argument(
+        "--sin-db", action="store_true", help="No incluye la base de datos."
     )
     parser.add_argument(
         "--db", type=Path, default=None,
-        help="Base de datos a empaquetar (por defecto: nihongo_lab.db de la raíz).",
+        help="Base a empaquetar (por defecto: nihongo_lab.db de la raíz).",
+    )
+    parser.add_argument(
+        "--incluir-modelos", action="store_true",
+        help="Incluye build_seed/modelos en el paquete (si no, se descargan).",
+    )
+    parser.add_argument(
+        "--upx", action="store_true",
+        help="Activa UPX (desactivado por defecto para evitar falsos positivos).",
+    )
+    parser.add_argument(
+        "--firmar", action="store_true",
+        help="Firma el ejecutable con signtool si hay certificado configurado.",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Muestra los comandos sin ejecutarlos."
+    )
+    parser.add_argument(
+        "--verificar", action="store_true",
+        help="Tras construir, ejecuta la comprobación en una carpeta limpia.",
     )
     args = parser.parse_args()
     construir(
+        perfil=args.perfil,
         cliente=args.cliente,
+        backend=args.backend,
+        modo=args.modo,
         consola=args.consola,
         sin_db=args.sin_db,
         db=args.db,
+        incluir_modelos=args.incluir_modelos,
+        upx=args.upx,
+        firmar=args.firmar,
+        dry_run=args.dry_run,
+        verificar=args.verificar,
     )
 
 

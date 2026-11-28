@@ -34,6 +34,10 @@ MANIFEST
 
 # Empaquetado (semilla comprimida y datos locales de la app)
 build_seed/
+modelos/
+manifiesto_*.json
+verificacion.json
+*.part
 ajustes.json
 modo_cliente.flag
 
