@@ -215,9 +215,13 @@ def esta_listo(modelo: dict[str, Any], verificar: bool = False) -> bool:
 def ruta_local_modelo(identificador: str = ID_MARIAN) -> str | None:
     """Devuelve la ruta del modelo local (propia o caché HF), o ``None``."""
     modelo = modelo_por_id(identificador)
-    estado = _leer_estado(directorio_modelo(identificador))
-    if modelo is None or not esta_listo(modelo):
+    if modelo is None:
         return None
+    if not esta_listo(modelo):
+        adoptar_cache_hf(modelo)  # p. ej. transformers ya lo descargó antes
+        if not esta_listo(modelo):
+            return None
+    estado = _leer_estado(directorio_modelo(identificador))
     if estado and estado.get("origen") == "hf_cache" and estado.get("ruta"):
         externa = Path(estado["ruta"])
         if externa.is_dir():
@@ -339,6 +343,9 @@ def descargar_modelo(
         return False, "No disponible en la versión cliente (solo datos locales)."
     if esta_listo(modelo):
         return True, "Ya estaba descargado."
+    adoptado, _ = adoptar_cache_hf(modelo)
+    if adoptado and esta_listo(modelo, verificar=True):
+        return True, "Ya estaba en la caché de Hugging Face (reutilizado)."
     if not permitir_red:
         return False, "Sin conexión: el modelo se descargará cuando haya red."
 
