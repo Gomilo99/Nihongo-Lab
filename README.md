@@ -131,85 +131,180 @@ En la interfaz:
 - `Kanji / Usos` muestra las palabras relacionadas con un kanji.
 - `Listas` mostrará las listas creadas; si está vacío, aún no se ha importado ninguna lista de usuario o JLPT.
 
-## Empaquetar como ejecutable único (.exe)
+## Empaquetado: build desarrollo y cliente
 
-El empaquetado usa PyInstaller y produce **un solo archivo** portable que ya
-incluye el código, la interfaz, el esquema SQL y una copia comprimida de
-`nihongo_lab.db`. Por defecto **siempre incluye la base de datos** de la raíz
-del proyecto (la que modificas en desarrollo). Instala primero la dependencia de
-empaquetado:
+Hay dos perfiles con el mismo puntos de entrada (`scripts\construir_exe.py`):
 
-```powershell
-python -m pip install -r requirements-build.txt
-```
+| Perfil | Contenido | Uso |
+| --- | --- | --- |
+| `desarrollo` (por defecto) | Ollama, DeepL y MarianMT opcionales; descarga de modelos en el primer arranque | Equipos con red o con Ollama local |
+| `cliente` (`--cliente`) | Solo datos locales; sin red, sin Ollama y sin traducción automática | Distribución a usuarios finales |
 
-Crea el ejecutable completo (con Ollama y traducción automática opcionales):
+Se pueden usar dos backends: **PyInstaller** (por defecto) y **Nuitka**
+(compilación a C; necesita compilador C y solo genera `onedir`).
 
 ```powershell
-python scripts\construir_exe.py
+python -m pip install -r requirements-build.txt   # incluye PyInstaller y Nuitka>=2.4
 ```
 
-Crea la **versión cliente**, que funciona solo con los datos locales, sin red,
-sin Ollama y sin traducción automática:
+Comandos habituales:
 
 ```powershell
-python scripts\construir_exe.py --cliente
+python scripts\construir_exe.py                       # desarrollo, PyInstaller
+python scripts\construir_exe.py --cliente             # cliente (solo local)
+python scripts\construir_exe.py --backend nuitka      # build compilado
+python scripts\construir_exe.py --modo onefile        # un único .exe portable
+python scripts\construir_exe.py --dry-run             # muestra el comando, no compila
 ```
 
-El resultado queda en:
+Resultados (modo `onedir`, recomendado):
 
 ```text
-dist\Nihongo Lab.exe           Versión completa
-dist\Nihongo Lab Cliente.exe   Versión cliente (solo local)
+PyInstaller:  dist\Nihongo Lab\Nihongo Lab.exe                       Versión completa
+              dist\Nihongo Lab Cliente\Nihongo Lab Cliente.exe       Versión cliente
+Nuitka:       dist\Nihongo Lab.dist\Nihongo Lab.exe                  Versión completa
+              dist\Nihongo Lab Cliente.dist\Nihongo Lab Cliente.exe  Versión cliente
+              dist\<carpeta>\manifiesto_<perfil>.json                Inventario con SHA-256
 ```
+
+Con `--modo onefile` los ejecutables quedan directamente en `dist\`. Distribuye
+**toda la carpeta** de la build, no solo el `.exe`.
+
+### Receta: generar cada distribución
+
+```powershell
+python -m pip install -r requirements-build.txt        # una sola vez
+
+python scripts\construir_exe.py --verificar                          # desarrollo / PyInstaller
+python scripts\construir_exe.py --cliente --verificar                # cliente / PyInstaller
+python scripts\construir_exe.py --backend nuitka --verificar         # desarrollo / Nuitka
+python scripts\construir_exe.py --cliente --backend nuitka --verificar  # cliente / Nuitka
+python scripts\construir_exe.py --cliente --modo onefile --verificar # portable (solo PyInstaller)
+```
+
+`--verificar` ejecuta el artefacto en una carpeta de datos limpia al terminar.
+Nuitka tarda bastante más la primera vez (compila a C); las siguientes builds
+reutilizan la caché del compilador.
+
+### Cómo compartirla
+
+1. Comprime **la carpeta completa** (incluye DLLs, `PySide6\qt-plugins`,
+   `empaquetado.flag`, `modelos_manifest.json` y el manifiesto):
+
+   ```powershell
+   Compress-Archive -Path "dist\Nihongo Lab Cliente\*" -DestinationPath "NihongoLab_Cliente.zip" -Force
+   ```
+
+   Para la build Nuitka usa `dist\Nihongo Lab.dist\*` (o
+   `dist\Nihongo Lab Cliente.dist\*`).
+
+2. Comprueba el paquete antes de enviarlo, y el SHA-256 que recibirá el otro
+   equipo:
+
+   ```powershell
+   python scripts\verificar_paquete.py --perfil cliente                  # PyInstaller
+   python scripts\verificar_paquete.py --perfil cliente --backend nuitka  # Nuitka
+   (Get-FileHash "NihongoLab_Cliente.zip" -Algorithm SHA256).Hash
+   ```
+
+3. En el equipo destino: descomprime y ejecuta `Nihongo Lab Cliente.exe`. La
+   base semilla se restaura sola en el primer arranque. Para una prueba rápida
+   sin Python instalado:
+
+   ```powershell
+   & ".\Nihongo Lab Cliente.exe" --verificar
+   ```
+
+   Escribe `verificacion.json` junto al ejecutable con el resultado.
+
+4. Adjunta el `manifiesto_<perfil>.json` para auditoría/antivirus y, si tienes
+   certificado, genera la build con `--firmar`. **No** incluyas `ajustes.json`
+   (contiene la clave de DeepL). La versión cliente no necesita los modelos; la
+   completa los descarga en primer arranque o se empaquetan con
+   `--incluir-modelos`.
 
 ### El flujo de trabajo de la base de datos
 
 La base que se empaqueta es, por defecto, `nihongo_lab.db` en la raíz del
-proyecto. Es la **misma** que usa la app en modo terminal:
+proyecto: la misma que usa la app en desarrollo (`python -m app.main`). El
+script comprime esa base en `build_seed\nihongo_lab.db.gz` y el ejecutable la
+restaura en el primer arranque.
+
+Para construir el cliente a partir de la base generada por la versión completa:
 
 ```powershell
-python -m app.main
+python scripts\construir_exe.py
+python scripts\construir_exe.py --cliente --db "dist\Nihongo Lab\nihongo_lab.db"
 ```
 
-Así puedes ir construyendo y modificando la base en desarrollo (traducciones
-con `python scripts\cargar_datos.py --solo-es`, conjugaciones con
-`python scripts\conjugar_verbos.py --todos`, listas JLPT, frases, etiquetas,
-etc.) y al ejecutar `python scripts\construir_exe.py` esa base con todos los
-cambios queda dentro del `.exe`. La versión cliente se construye con la misma
-base:
+Otras opciones:
 
 ```powershell
-python scripts\construir_exe.py            # completa, con la base actual
-python scripts\construir_exe.py --cliente  # cliente, con la misma base
+python scripts\construir_exe.py --consola            # consola visible para diagnosticar
+python scripts\construir_exe.py --sin-db             # no incluye la base
+python scripts\construir_exe.py --incluir-modelos    # empaqueta build_seed\modelos
+python scripts\construir_exe.py --upx                # activa UPX (desactivado por defecto)
+python scripts\construir_exe.py --firmar             # firma con signtool si hay certificado
 ```
 
-Si prefieres trabajar desde la **versión completa ya empaquetada** (que guarda
-su base junto al `.exe`, en `dist\nihongo_lab.db`), y luego con esa misma base
-construir el cliente, indícalo con `--db`:
+### Modelos offline
+
+Los pesos de MarianMT no se incluyen en el `.exe` (cientos de MB). La build
+completa lleva un manifiesto con la revisión exacta y, en el primer arranque,
+**reutiliza el modelo que ya esté en la caché de Hugging Face** (por ejemplo,
+después de haberlo usado en desarrollo) o, si no está, lo descarga en orden a
+la carpeta de datos del usuario (`modelos\`), con reintentos, archivos
+temporales y un marcador de integridad. Si no hay red, la aplicación sigue
+funcionando con los datos locales; no vuelve a insistir hasta pasadas 24 h. La
+build cliente nunca descarga modelos.
+
+Para comprobarlo:
 
 ```powershell
-python scripts\construir_exe.py --cliente --db "dist\nihongo_lab.db"
+python scripts\preparar_modelos.py --verificar
 ```
 
-Opciones útiles:
+Si el modelo ya está en `~\.cache\huggingface\hub`, el comando lo adopta y
+muestra `Listo y verificado` sin volver a descargar 300 MB.
+
+Para prepararlos antes de distribuir (o empaquetarlos):
 
 ```powershell
-python scripts\construir_exe.py --consola          # muestra la consola para diagnosticar
-python scripts\construir_exe.py --db ruta\base.db  # empaqueta otra base de datos
-python scripts\construir_exe.py --sin-db           # no incluye la base (queda vacía)
+python scripts\preparar_modelos.py                   # deja build_seed\modelos
+python scripts\preparar_modelos.py --verificar
+python scripts\construir_exe.py --incluir-modelos
+python scripts\preparar_modelos.py --ollama          # opcional, con Ollama local
 ```
 
-### Dónde se guardan los datos y los ajustes
+### Antivirus y máquinas limpias
 
-En el primer arranque, el ejecutable restaura `nihongo_lab.db` junto a sí mismo
-(y también el archivo de ajustes `ajustes.json`). Si la carpeta del ejecutable
-no permite escritura, usa `%APPDATA%\NihongoLab`. Así, los cambios que hagas
-(tema visual, frases, listas, etiquetas, traducciones) se conservan entre
-ejecuciones y podrás compartir el `.exe` sin perder nada.
+El empaquetado está pensado para minimizar falsos positivos: `onedir` por
+defecto (sin auto-extracción en `%TEMP%`), **UPX desactivado**, sin ofuscación,
+sin incluir `ajustes.json` (contiene la clave de DeepL) y con un manifiesto
+SHA-256 por build. Si tienes certificado, `--firmar` añade la firma digital.
 
-La configuración que modifiques (por ejemplo el tema en `Ajustes`) se guarda en
-`ajustes.json` y se vuelve a aplicar automáticamente al abrir la aplicación.
+Valida siempre el artefacto antes de distribuirlo:
+
+```powershell
+python scripts\construir_exe.py --cliente --verificar
+python scripts\verificar_paquete.py --perfil cliente
+```
+
+El verificador ejecuta el `.exe` con un directorio de datos temporal y sin
+variables `NIHONGO_*`/`DEEPL_*`/`OLLAMA_*`/`HF_*`: comprueba la restauración de
+la semilla, el esquema, los recursos de la interfaz, el modo cliente y que
+PySide6 se carga sin depender del equipo de compilación.
+
+### Dónde se guardan los datos, los ajustes y los modelos
+
+En el primer arranque se restaura `nihongo_lab.db` junto al ejecutable, y se
+crean `ajustes.json` y la carpeta `modelos\`. Si esa ubicación no admite
+escritura, se usa `%APPDATA%\NihongoLab`. La variable `NIHONGO_DATOS` fuerza
+otra carpeta y `NIHONGO_MODELOS` puede mover solo los modelos. Los cambios
+(tema, frases, listas, etiquetas, traducciones) se conservan entre ejecuciones.
+
+La configuración de `ajustes.json` se aplica automáticamente; incluye
+`modelos_autodescarga` (activo por defecto en la build completa).
 
 ## Desarrollo y comprobaciones
 

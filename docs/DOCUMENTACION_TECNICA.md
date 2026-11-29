@@ -20,7 +20,7 @@ Fuente: lectura directa del repositorio. Cualquier discrepancia debe corregirse 
 9. [Interfaz de usuario](#9-interfaz-de-usuario)
 10. [Flujos principales](#10-flujos-principales)
 11. [Scripts de utilidad](#11-scripts-de-utilidad)
-12. [Empaquetado (PyInstaller)](#12-empaquetado)
+12. [Empaquetado (PyInstaller / Nuitka)](#12-empaquetado)
 13. [Pruebas (pytest)](#13-pruebas)
 14. [Modo cliente vs. modo completo](#14-modo-cliente-vs-modo-completo)
 15. [Notas de mantenimiento e incoherencias detectadas](#15-notas-de-mantenimiento)
@@ -198,7 +198,7 @@ PRAGMA temp_store = MEMORY
 
 ### 6.2 Semilla comprimida
 
-Si la BD no existe (o existe vacía), `_copia_semilla(destino)` la restaura desde `nihongo_lab.db.gz` (recursos) o desde un `nihongo_lab.db` previo. En el repo, la semilla vive en `build_seed/nihongo_lab.db.gz` (≈ 37 MB comprimido; la BD descomprimida ≈ 122 MB). El empaquetador regenera esta semilla al construir (ver §12).
+Si la BD no existe (o existe vacía), `_copia_semilla(destino)` la restaura desde `nihongo_lab.db.gz` (recursos) o desde un `nihongo_lab.db` previo. En el repo, la semilla vive en `build_seed/nihongo_lab.db.gz` (≈ 37-42 MB comprimido; la BD descomprimida ≈ 122 MB). El empaquetador regenera esta semilla al construir (ver §12).
 
 ### 6.3 Arranque (`init_db`)
 
@@ -594,20 +594,35 @@ python scripts\ingerir_wiktionary.py --dump ruta.jsonl[.gz] [--limit 5000] [--so
 
 ---
 
-## 12. Empaquetado
+## 12. Empaquetado (PyInstaller / Nuitka)
 
-`scripts/construir_exe.py` (PyInstaller `--onefile`):
+`scripts/construir_exe.py` unifica dos perfiles y dos backends:
 
 ```
-python scripts\construir_exe.py [--cliente] [--consola] [--sin-db]
+python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
+                               [ --backend pyinstaller|nuitka ]
+                               [ --modo onedir|onefile ]
+                               [ --consola ] [ --sin-db ] [ --db RUTA ]
+                               [ --incluir-modelos ] [ --upx ] [ --firmar ]
+                               [ --dry-run ] [ --verificar ]
 ```
 
-- **`EXCLUIR_COMUN`** (ambas builds): `tkinter`, `matplotlib`, `IPython`, `pytest`, `sudachipy`/`sudachidicts`, y toda la pila Qt no usada (WebEngine, Quick/QML, 3D, Multimedia, Charts, DataVisualization, Pdf, Sql, Test, Designer).
-- **`EXCLUIR_CLIENTE`** (solo `--cliente`): además `requests`, `argostranslate`, `deep_translator`, `tqdm`, `numpy` → el binario cliente no puede hacer red.
-- `--no-db`/`--sin-db` salta la generación de la semilla.
-- `preparar_semilla()`: hace `PRAGMA wal_checkpoint(TRUNCATE)` y comprime `nihongo_lab.db` → `build_seed/nihongo_lab.db.gz`.
-- `--add-data` con separador `;` (Windows): recursos (`app/ui/assets`, `app/data/esquema.sql`, la semilla) y `modo_cliente.flag` en modo cliente.
-- Salidas: `dist\Nihongo Lab.exe` o `dist\Nihongo Lab Cliente.exe`.
+- **Perfil desarrollo**: incluye los servicios de traducción (opcionales) y el manifiesto de modelos; en el primer arranque descarga MarianMT si falta.
+- **Perfil cliente**: `modo_cliente.flag` en la raíz de recursos; excluye además `requests`, `argostranslate`, `deep_translator`, `tqdm` y `numpy`. No descarga modelos.
+- **`EXCLUIR_COMUN`**: `tkinter`, `matplotlib`, `IPython`, `pytest`, `sudachipy`/`sudachidicts`, `transformers`, `torch`, `huggingface_hub` y la pila Qt no usada (WebEngine, Quick/QML, 3D, Multimedia, Charts, DataVisualization, Pdf, Sql, Test, Designer).
+- **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `app/data/esquema.sql`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente.
+- **Backend Nuitka**: sintaxis `--opcion=valor` (obligatoria en Nuitka 4.x): `--mode=standalone`, `--enable-plugins=pyside6`, `--output-dir=`, `--output-filename=`, `--output-folder-name=`, `--include-data-dir=` y `--include-data-files=` (plural), `--windows-console-mode=disable` y `--nofollow-import-to=` para las exclusiones. Solo `onedir` (en `onefile` los recursos se extraen a una ruta temporal). Requiere compilador C; con `--assume-yes-for-downloads` Nuitka puede descargar uno compatible.
+- `preparar_semilla()`: `PRAGMA wal_checkpoint(TRUNCATE)` + gzip nivel 6 → `build_seed/nihongo_lab.db.gz`; se registra `sha256` en `manifiesto_<perfil>.json`.
+- `empaquetado.flag`: marcador leído por `app/entorno.py::es_frozen()`, necesario porque Nuitka no define `sys.frozen`.
+- Salidas: `dist\Nihongo Lab\Nihongo Lab.exe` y `dist\Nihongo Lab Cliente\Nihongo Lab Cliente.exe` (o directamente en `dist\` con `--modo onefile`).
+
+### Modelos y primera carga
+
+`app/services/modelos_offline.py` define el manifiesto (revisión fija `5bc4493…` de `Helsinki-NLP/opus-mt-en-es`), descarga secuencial con `urllib`, reintentos, `.part` atómicos y un `estado.json` con tamaños y SHA-256. Si `transformers` ya descargó el modelo, `adoptar_cache_hf()` localiza el snapshot en `HF_HOME`/`HF_HUB_CACHE`/`~/.cache/huggingface/hub`, verifica los archivos y reutiliza esa ruta sin copiar los 300 MB (`origen: hf_cache` en el marcador). `app/ui/modelos_inicio.py` muestra el progreso sin importar `torch`; `TraductorMarian._ruta_modelo()` usa la ruta adoptada o local y cae al id de Hugging Face si no existe. `scripts/preparar_modelos.py --verificar` adopta y valida la caché existente.
+
+### Antivirus y verificación en máquina limpia
+
+`onedir` + sin UPX + sin ofuscación + sin `ajustes.json` empaquetado reducen los falsos positivos; `--firmar` usa `signtool` con `NIHONGO_CERT_SHA1`. `run_app.py --verificar` genera un informe JSON (también en `verificacion.json`, porque en builds `--windowed` `sys.stdout` es `None`). `scripts/verificar_paquete.py` lo ejecuta con `NIHONGO_DATOS` temporal y variables de entorno limpias y valida semilla, esquema, recursos, PySide6 y perfil. `tests/test_empaquetado.py` cubre semilla, argumentos de ambos backends, marcador de entorno y modo cliente sin red.
 
 ---
 
