@@ -5,6 +5,8 @@
 Fecha de generación de esta documentación: octubre de 2026.
 Fuente: lectura directa del repositorio. Cualquier discrepancia debe corregirse en este documento o en el código, nunca en ambos.
 
+Para instalación desde fuentes, empaquetado, versiones y modelos offline, véase [GUIA_DESARROLLO.md](GUIA_DESARROLLO.md). Para el usuario final, [README](../README.md).
+
 ---
 
 ## Índice
@@ -478,14 +480,16 @@ obtener(conn, word_id, verbo, lectura=None, significado=None, tipo=None,
 MainWindow(db_conn, translator_service, control_traduccion=None)
 ```
 
-> ⚠️ Véase la nota de la cabecera de `main.py`: al arrancar normalmente se llama `MainWindow(db_conn, control_traduccion)`, de modo que el `ControlTraduccion` llega como **`translator_service`** y el parámetro con nombre `control_traduccion` queda `None`. Consecuencias en §15.
+> El arranque normal llama `MainWindow(db_conn, control_traduccion)` y el constructor guarda ese objeto en `self.control_traduccion` (véase §15.1, ya resuelto).
 
 Elementos:
 
 - `QStackedWidget` con las vistas: `random`, `dict`, `kanji`, `phrase`, `lists`, `practice`, `settings` (la ficha de palabra y la de kanji se muestran mediante `navigate_detail`/`navigate_kanji_graph` dentro del mismo stack).
 - `Sidebar` a la izquierda (navegación). Tamaño mínimo 600×400; tamaño inicial 1100×700.
 - Conexiones de señales de traducción (si `translator_service` existe): `progreso → _translation_progress` (barra de estado), `error → _translation_error`, `traduccion_actualizada → detail_view.update_translation`.
-- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botones de refuerzo MarianMT y Ollama por lotes, estado de modelos, clave DeepL), sección «Acerca de».
+- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botones de refuerzo MarianMT y Ollama por lotes —el de MarianMT muestra el n.º de pendientes y traduce **todos** los pendientes con `limite=0`—, estado de modelos, clave DeepL), sección «Acerca de» con el logotipo y los créditos «Hecho por Jesús Hernández (Gomilo99) con ayuda de IA. Algunas traducciones pueden tener errores.».
+- `TraduccionPendienteBar` se muestra además en el Diccionario (build completa): contador `contar_pendientes()`, barra de progreso (`progreso_marian`), botón «Detener» y refresco de resultados al terminar (`marianmt_finalizado`). En la versión cliente queda oculta.
+- `Sidebar` y la ventana principal usan `app.entorno.ruta_logo()` (`art/Logo_日本語.png`) como logotipo/icono; el archivo se empaqueta en ambos backends.
 - `apply_theme(theme_name)`: aplica QSS + paleta; notifica a `PanelConjugacion.refrescar_tema()`.
 - Atajo `Ctrl+E` → editar (ficha de palabra o diccionario).
 
@@ -508,7 +512,8 @@ Elementos:
 | `cards.py` | **Delegados `QStyledItemDelegate`** (rendimiento): `WordCardDelegate` (altura configurable; por defecto `WORD_CARD_HEIGHT=132`), `KanjiCardDelegate`, `PhraseCardDelegate`. Pintado manual de tarjetas con `ROW_ROLE` (datos en el rol), `LEVEL_COLORS` (5..1), familias de fuentes (`DISPLAY_FAMILIES`, `BODY_FAMILIES`, `PHRASE_JA_FAMILIES`) y elipsis con `wrapped_height()`. **Motivo del diseño**: la versión inicial con widgets anidados tardaba ~8 s en cambiar de tema y ~3 s en refrescar; ahora cada fila se pinta en un instante. |
 | `conjugation_panel.py` | Acordeón + pestañas `Básico/Avanzado/Cortesía/Todo`; subpestañas de cortesía (todas/formal/informal). Destaque de raíz/desinencias; botón «Ollama» (oculto en modo cliente) que lanza `_HiloOllama(QThread)` con señales `completado(dict)`/`fallido(str)`. Delega en `ServicioConjugacionVerbal`. |
 | `catalog_views.py` | **`KanjiIndexView`**: búsqueda (debounce 220 ms), filtro JLPT, orden (ascendente/trazos/jlpt), delegado de kanji, editar kanji (`KanjiEditDialog`), flashcards. **`ListsView`**: panel doble de listas con creación, búsquedas y delegado de palabras. |
-| `dictionary_view.py` | **`DictionaryView`**: modo «Japonés»/«Inglés», búsqueda con debounce, filtros (máx. caracteres, JLPT, tipo, fila inicial de kana, orden, relevancia), `QSplitter` con vista previa, «Mostrar más» (+500), doble clic abre la ficha (`word_selected`). |
+| `dictionary_view.py` | **`DictionaryView`**: modo «Japonés»/«Inglés», búsqueda con debounce, filtros (máx. caracteres, JLPT, tipo, fila inicial de kana, orden, relevancia), barra `TraduccionPendienteBar`, `QSplitter` con vista previa, «Mostrar más» (+500), doble clic abre la ficha (`word_selected`). |
+| `traduccion_pendiente.py` | **`TraduccionPendienteBar`**: botón «Traducir pendientes (EN → ES) con MarianMT», contador de glosas sin español, progreso dedicado (`progreso_marian`), «Detener» y señal `traduccion_finalizada(int)`. |
 | `phrases_view.py` | **`PhrasesView`**: listado de frases con búsqueda, filtro de origen (`Todas`/`mia`/`tatoeba`/`corregida`), orden, formulario de alta, etiquetas, tarjetas `PhraseCardDelegate`. El ligado de palabras se hace con `INSERT INTO oracion_word SELECT ... WHERE instr(word.texto, ?) OR instr(word.lectura_kana, ?)` (segmentación simplificada; ver §15). |
 | `kanji_graph.py` | Ficha de kanji: significado, onyomi/kunyomi, trazos, nivel, lista de palabras agrupadas por JLPT, lista de frases, botón editar (`KanjiEditDialog`). |
 | `kanji_edit_dialog.py` | `KanjiEditDialog(QDialog)`: edita `kanji` (carácter, onyomi, kunyomi, significado ES/EN, trazos, JLPT, grado, SVG KanjiVG). Señal `kanji_guardado(int)`. |
@@ -610,7 +615,7 @@ python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
 - **Perfil desarrollo**: incluye los servicios de traducción (opcionales) y el manifiesto de modelos; en el primer arranque descarga MarianMT si falta.
 - **Perfil cliente**: `modo_cliente.flag` en la raíz de recursos; excluye además `requests`, `argostranslate`, `deep_translator`, `tqdm` y `numpy`. No descarga modelos.
 - **`EXCLUIR_COMUN`**: `tkinter`, `matplotlib`, `IPython`, `pytest`, `sudachipy`/`sudachidicts`, `transformers`, `torch`, `huggingface_hub` y la pila Qt no usada (WebEngine, Quick/QML, 3D, Multimedia, Charts, DataVisualization, Pdf, Sql, Test, Designer).
-- **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `app/data/esquema.sql`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente.
+- **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `art/Logo_日本語.png`, `app/data/esquema.sql`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente.
 - **Backend Nuitka**: sintaxis `--opcion=valor` (obligatoria en Nuitka 4.x): `--mode=standalone`, `--enable-plugins=pyside6`, `--output-dir=`, `--output-filename=`, `--output-folder-name=`, `--include-data-dir=` y `--include-data-files=` (plural), `--windows-console-mode=disable` y `--nofollow-import-to=` para las exclusiones. Solo `onedir` (en `onefile` los recursos se extraen a una ruta temporal). Requiere compilador C; con `--assume-yes-for-downloads` Nuitka puede descargar uno compatible.
 - `preparar_semilla()`: `PRAGMA wal_checkpoint(TRUNCATE)` + gzip nivel 6 → `build_seed/nihongo_lab.db.gz`; se registra `sha256` en `manifiesto_<perfil>.json`.
 - `empaquetado.flag`: marcador leído por `app/entorno.py::es_frozen()`, necesario porque Nuitka no define `sys.frozen`.
@@ -669,35 +674,23 @@ El flag de modo cliente se detecta con `en_modo_cliente()` y se propaga a los se
 
 Incoherencias/legado observados al documentar. Se documentan **tal cual** están en el código, sin modificarlo.
 
-### 15.1 Cableado de `MainWindow` (importante)
+### 15.1 Cableado de `MainWindow` (resuelto)
+
+ Antes el control llegaba como `translator_service` y `self.control_traduccion` quedaba `None`. El código actual usa una única firma:
 
 ```python
 # app/main.py (arranque normal)
-MainWindow(db_conn, control_traduccion)          # el N.º 2 llega como translator_service
+MainWindow(db_conn, control_traduccion)
 # app/ui/main_window.py
-def __init__(self, db_conn, translator_service, control_traduccion=None):
-    ...
-    self.translator_service = translator_service   # = ControlTraduccion
-    self.control_traduccion = None                 # NO se asigna en el arranque normal
+def __init__(self, db_conn, control_traduccion=None):
+    self.control_traduccion = control_traduccion
 ```
 
-Consecuencias:
-
-- Se conectan correctamente `progreso`/`error`/`traduccion_actualizada` a través de `self.translator_service`.
-- En cambio **`self.control_traduccion` queda `None`**: la fila de «precisión» (botones DeepL / Refinar con Ollama) de `detail_card.view` y `dictionary_view` queda oculta, y los botones de refuerzo de MarianMT/Ollama por lotes en Ajustes se desactivan con el texto «Servicios no disponibles», **incluso en la build completa**.
-
-Solución recomendada (no aplicada aquí): pasar el control en el tercer parámetro o asignar `self.control_traduccion = self.translator_service` tras `super().__init__`.
+Por tanto las señales de traducción, la fila de precisión de las fichas y los botones por lotes de Ajustes/Diccionario funcionan en la build completa; en la versión cliente `control_traduccion` es `None` y esos controles quedan ocultos o desactivados.
 
 ### 15.2 Check «traducción automática» y API legada
 
-```python
-# main_window.py:234-242
-if not self.translator_service: ...
-if checked: self.translator_service.activar_traduccion_masiva()
-else:       self.translator_service.desactivar_traduccion_masiva()
-```
-
-`ControlTraduccion` **no define** `activar_traduccion_masiva`/`desactivar_traduccion_masiva`. Marcando el check se produciría un `AttributeError` en el slot (Qt lo reporta por stderr, no detiene la app). El diseño original preveía un `TraductorFondo` heredado (`docs/prompt_traduccion_hibrida.md`) que ya no existe en `app/services`. El check queda como *decorativo*.
+El check de Ajustes ya no llama a los métodos inexistentes `activar_traduccion_masiva`/`desactivar_traduccion_masiva` del diseño original: usa `lanzar_marianmt(limite=0)` / `cancelar()`. El diseño antiguo preveía un `TraductorFondo` que ya no existe en `app/services`.
 
 ### 15.3 Legado de traducción del README
 
