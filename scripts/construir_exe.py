@@ -135,12 +135,20 @@ class Contexto:
 def localizar_ejecutable(ctx: Contexto) -> Path:
     """Busca el .exe generado (Nuitka nombra la carpeta de forma distinta)."""
     nombre_exe = f"{ctx.nombre}.exe"
-    candidatos = [
-        ctx.destino / nombre_exe,
+    comun = [
         RAIZ / "dist" / nombre_exe,
-        RAIZ / "dist" / f"{ctx.nombre}.dist" / nombre_exe,
         RAIZ / "dist" / "run_app.dist" / nombre_exe,
     ]
+    if ctx.backend == "nuitka":
+        # Nuitka deja el ejecutable en `<nombre>.dist`; el `<nombre>/` puede
+        # ser de un build PyInstaller anterior con el mismo nombre.
+        candidatos = [
+            RAIZ / "dist" / f"{ctx.nombre}.dist" / nombre_exe,
+            *comun,
+            ctx.destino / nombre_exe,
+        ]
+    else:
+        candidatos = [ctx.destino / nombre_exe, *comun]
     for candidato in candidatos:
         if candidato.is_file():
             return candidato
@@ -269,28 +277,30 @@ def argumentos_pyinstaller(
 def argumentos_nuitka(
     ctx: Contexto, recursos: dict[str, Path], semilla: Path | None
 ) -> list[str]:
+    # Nuitka 4.x exige la forma --opcion=valor (no acepta valores separados).
     argumentos = [
         "--mode=standalone",
         "--assume-yes-for-downloads",
-        "--enable-plugin=pyside6",
-        "--output-dir", str(RAIZ / "dist"),
-        "--output-filename", f"{ctx.nombre}.exe",
-        "--include-data-dir", f"{RAIZ / 'app' / 'ui' / 'assets'}=app/ui/assets",
-        "--include-data-file", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}=app/data/esquema.sql",
-        "--include-data-file", f"{recursos['marca']}=empaquetado.flag",
-        "--include-data-file", f"{recursos['modelos']}=modelos_manifest.json",
+        "--enable-plugins=pyside6",
+        f"--output-dir={RAIZ / 'dist'}",
+        f"--output-filename={ctx.nombre}.exe",
+        f"--output-folder-name={ctx.nombre}",
+        f"--include-data-dir={RAIZ / 'app' / 'ui' / 'assets'}=app/ui/assets",
+        f"--include-data-files={RAIZ / 'app' / 'data' / 'esquema.sql'}=app/data/esquema.sql",
+        f"--include-data-files={recursos['marca']}=empaquetado.flag",
+        f"--include-data-files={recursos['modelos']}=modelos_manifest.json",
     ]
     if not ctx.consola:
-        argumentos.append("--windows-disable-console")
+        argumentos.append("--windows-console-mode=disable")
     if semilla is not None:
-        argumentos += ["--include-data-file", f"{semilla}=nihongo_lab.db.gz"]
+        argumentos.append(f"--include-data-files={semilla}=nihongo_lab.db.gz")
     if ctx.cliente:
-        argumentos += ["--include-data-file", f"{recursos['cliente']}=modo_cliente.flag"]
+        argumentos.append(f"--include-data-files={recursos['cliente']}=modo_cliente.flag")
     if ctx.incluir_modelos:
         modelos = RAIZ / "build_seed" / "modelos"
-        argumentos += ["--include-data-dir", f"{modelos}=modelos"]
+        argumentos.append(f"--include-data-dir={modelos}=modelos")
     for modulo in ctx.exclusiones:
-        argumentos += ["--nofollow-import-to", modulo]
+        argumentos.append(f"--nofollow-import-to={modulo}")
     argumentos.append(str(RAIZ / "run_app.py"))
     return argumentos
 

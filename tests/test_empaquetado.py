@@ -80,10 +80,26 @@ def test_argumentos_nuitka_usan_standalone_y_plugin_pyside6(tmp_path):
     argumentos = construir_exe.argumentos_nuitka(ctx, _recursos(), semilla)
 
     assert "--mode=standalone" in argumentos
-    assert "--enable-plugin=pyside6" in argumentos
-    assert "--nofollow-import-to" in argumentos
+    assert "--enable-plugins=pyside6" in argumentos
+    assert "--windows-console-mode=disable" in argumentos
+    assert any(a.startswith("--nofollow-import-to=") for a in argumentos)
     assert any("nihongo_lab.db.gz=nihongo_lab.db.gz" in a for a in argumentos)
+    assert all(not a.startswith("--include-data-file=") for a in argumentos)
     assert "--onefile" not in argumentos
+
+
+def test_localizar_ejecutable_nuitka_prefiere_carpeta_dist(tmp_path, monkeypatch):
+    nuitka = tmp_path / "dist" / "Nihongo Lab.dist" / "Nihongo Lab.exe"
+    nuitka.parent.mkdir(parents=True)
+    nuitka.write_bytes(b"nuitka")
+    viejo = tmp_path / "dist" / "Nihongo Lab" / "Nihongo Lab.exe"
+    viejo.parent.mkdir(parents=True)
+    viejo.write_bytes(b"pyinstaller")
+    monkeypatch.setattr(construir_exe, "RAIZ", tmp_path)
+
+    ctx = construir_exe.Contexto(backend="nuitka")
+
+    assert construir_exe.localizar_ejecutable(ctx) == nuitka
 
 
 def test_manifiesto_registra_hash_y_notas_antivirus(tmp_path):
@@ -144,6 +160,27 @@ def test_modelos_marcador_y_modo_cliente(tmp_path, monkeypatch):
     ok, mensaje = modelos_offline.descargar_modelo(modelo)
     assert ok is False
     assert "cliente" in mensaje
+    assert modelos_offline.hay_pendientes() is False
+
+
+def test_adopta_modelo_de_la_cache_de_huggingface(tmp_path, monkeypatch):
+    monkeypatch.setenv("NIHONGO_MODELOS", str(tmp_path / "modelos"))
+    monkeypatch.setenv("NIHONGO_CLIENTE", "")
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    modelo = modelos_offline.modelo_por_id(modelos_offline.ID_MARIAN)
+    snapshot = (
+        tmp_path / "hf" / "hub" / "models--Helsinki-NLP--opus-mt-en-es"
+        / "snapshots" / modelo["revision"]
+    )
+    snapshot.mkdir(parents=True)
+    for nombre in modelo["archivos"]:
+        (snapshot / nombre).write_bytes(b"contenido de prueba")
+
+    adoptado, _ = modelos_offline.adoptar_cache_hf(modelo)
+
+    assert adoptado is True
+    assert modelos_offline.esta_listo(modelo, verificar=True) is True
+    assert modelos_offline.ruta_local_modelo() == str(snapshot)
     assert modelos_offline.hay_pendientes() is False
 
 

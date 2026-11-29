@@ -97,6 +97,10 @@ def main() -> None:
         for modelo in modelos:
             print(f"Modelo {modelo['id']} (revisión {modelo['revision']}):")
             if args.verificar:
+                if not modelos_offline.esta_listo(modelo):
+                    adoptado, _ = modelos_offline.adoptar_cache_hf(modelo)
+                    if adoptado:
+                        print("  Encontrado en la caché de Hugging Face: se reutiliza.")
                 listo = modelos_offline.esta_listo(modelo, verificar=True)
                 print(f"  {'Listo y verificado' if listo else 'Falta o no es íntegro'}")
             else:
