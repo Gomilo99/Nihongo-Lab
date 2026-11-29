@@ -102,7 +102,12 @@ En la build completa, la traducción de respaldo usa Argos Translate cuando hay 
 
 ## 4. Empaquetado: versiones y backends
 
-Punto de entrada: `scripts\construir_exe.py`.
+Punto de entrada: `scripts\construir_exe.py`. La versión canónica vive en
+`app/version.py` (`VERSION`, autor, licencia y enlaces) y se muestra en la barra
+lateral, en «Acerca de» y en el manifiesto. Cada build genera
+`build/build_info.json` con versión, perfil, backend, fecha UTC y commit corto,
+que se empaqueta junto con `THIRD_PARTY_NOTICES.md`. Si cambias la versión, toca
+solo `app/version.py`.
 
 | Perfil | Contenido | Uso |
 | --- | --- | --- |

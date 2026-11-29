@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QSpacer
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 
+from app import version
 from app.entorno import ruta_logo
 
 class Sidebar(QWidget):
@@ -61,7 +62,14 @@ class Sidebar(QWidget):
         self._nav_labels = {nav_id: text for nav_id, text in nav_items}
             
         layout.addSpacerItem(QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding))
-        
+
+        # Versión y perfil siempre visibles para poder citarlos en un reporte.
+        self.lbl_version = QLabel(version.etiqueta_version())
+        self.lbl_version.setAlignment(Qt.AlignCenter)
+        self.lbl_version.setProperty("class", "Secondary")
+        self.lbl_version.setWordWrap(True)
+        layout.addWidget(self.lbl_version)
+
         # Seleccionar el primero por defecto
         self._nav_clicked("random")
 
@@ -69,6 +77,7 @@ class Sidebar(QWidget):
         self._collapsed = not self._collapsed
         self.setFixedWidth(72 if self._collapsed else 220)
         self.title.setVisible(not self._collapsed)
+        self.lbl_version.setVisible(not self._collapsed)
         compact = {"random": "A", "dict": "D", "kanji": "K", "phrases": "F", "lists": "L", "practice": "P", "settings": "⚙"}
         for nav_id, button in self.buttons.items():
             button.setText(compact[nav_id] if self._collapsed else self._nav_labels[nav_id])

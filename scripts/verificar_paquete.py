@@ -94,6 +94,8 @@ def verificar(
         "tablas": int(informe.get("tablas") or 0) >= 5,
         "recursos_ui": informe.get("assets") is True,
         "logo": informe.get("logo") is True,
+        "avisos": informe.get("avisos") is True,
+        "build_info": informe.get("build_info") is True,
         "manifiesto_modelos": informe.get("manifiesto_de_modelos") is True,
         "pyside6": bool(informe.get("pyside6")),
         "semilla_restaurada": (

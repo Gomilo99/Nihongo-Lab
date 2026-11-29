@@ -29,9 +29,11 @@ def verificar() -> int:
         directorio_recursos,
         en_modo_cliente,
         es_frozen,
+        ruta_avisos,
         ruta_logo,
         ruta_manifiesto_modelos,
     )
+    from app import version
 
     errores: list[str] = []
     recursos = directorio_recursos()
@@ -43,6 +45,8 @@ def verificar() -> int:
         "ok": False,
         "frozen": es_frozen(),
         "cliente": en_modo_cliente(),
+        "version": version.VERSION,
+        "perfil": version.perfil(),
         "python": platform.python_version(),
         "plataforma": platform.platform(),
         "ejecutable": sys.executable,
@@ -59,6 +63,8 @@ def verificar() -> int:
         ("esquema.sql", recursos / "app" / "data" / "esquema.sql"),
         ("assets", recursos / "app" / "ui" / "assets"),
         ("logo", ruta_logo()),
+        ("avisos", ruta_avisos()),
+        ("build_info", version.ruta_build_info()),
         ("semilla comprimida", recursos / "nihongo_lab.db.gz"),
         ("manifiesto de modelos", ruta_manifiesto_modelos()),
     ):

@@ -485,9 +485,9 @@ MainWindow(db_conn, translator_service, control_traduccion=None)
 Elementos:
 
 - `QStackedWidget` con las vistas: `random`, `dict`, `kanji`, `phrase`, `lists`, `practice`, `settings` (la ficha de palabra y la de kanji se muestran mediante `navigate_detail`/`navigate_kanji_graph` dentro del mismo stack).
-- `Sidebar` a la izquierda (navegación). Tamaño mínimo 600×400; tamaño inicial 1100×700.
+- `Sidebar` a la izquierda (navegación, logotipo y `version.etiqueta_version()`). Tamaño mínimo 600×400; tamaño inicial 1100×700.
 - Conexiones de señales de traducción (si `translator_service` existe): `progreso → _translation_progress` (barra de estado), `error → _translation_error`, `traduccion_actualizada → detail_view.update_translation`.
-- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botones de refuerzo MarianMT y Ollama por lotes —el de MarianMT muestra el n.º de pendientes y traduce **todos** los pendientes con `limite=0`—, estado de modelos, clave DeepL), sección «Acerca de» con el logotipo y los créditos «Hecho por Jesús Hernández (Gomilo99) con ayuda de IA. Algunas traducciones pueden tener errores.».
+- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botones de refuerzo MarianMT y Ollama por lotes —el de MarianMT muestra el n.º de pendientes y traduce **todos** los pendientes con `limite=0`—, estado de modelos, clave DeepL), sección «Acerca de» con el logotipo, los créditos «Hecho por Jesús Hernández (Gomilo99) con ayuda de IA. Algunas traducciones pueden tener errores.», la versión y el botón «Ver créditos completos…», que abre `AboutDialog`.
 - `TraduccionPendienteBar` se muestra además en el Diccionario (build completa): contador `contar_pendientes()`, barra de progreso (`progreso_marian`), botón «Detener» y refresco de resultados al terminar (`marianmt_finalizado`). En la versión cliente queda oculta.
 - `Sidebar` y la ventana principal usan `app.entorno.ruta_logo()` (`art/Logo_日本語.png`) como logotipo/icono; el archivo se empaqueta en ambos backends.
 - `apply_theme(theme_name)`: aplica QSS + paleta; notifica a `PanelConjugacion.refrescar_tema()`.
@@ -514,6 +514,8 @@ Elementos:
 | `catalog_views.py` | **`KanjiIndexView`**: búsqueda (debounce 220 ms), filtro JLPT, orden (ascendente/trazos/jlpt), delegado de kanji, editar kanji (`KanjiEditDialog`), flashcards. **`ListsView`**: panel doble de listas con creación, búsquedas y delegado de palabras. |
 | `dictionary_view.py` | **`DictionaryView`**: modo «Japonés»/«Inglés», búsqueda con debounce, filtros (máx. caracteres, JLPT, tipo, fila inicial de kana, orden, relevancia), barra `TraduccionPendienteBar`, `QSplitter` con vista previa, «Mostrar más» (+500), doble clic abre la ficha (`word_selected`). |
 | `traduccion_pendiente.py` | **`TraduccionPendienteBar`**: botón «Traducir pendientes (EN → ES) con MarianMT», contador de glosas sin español, progreso dedicado (`progreso_marian`), «Detener» y señal `traduccion_finalizada(int)`. |
+| `about_dialog.py` | **`AboutDialog(QDialog)`**: cinco pestañas (Resumen, Datos y licencias, Traducción e IA, Privacidad, Avisos). Lee `THIRD_PARTY_NOTICES.md`, muestra recuentos de la BD, estado del modelo y `diagnostico()` copiable al portapapeles sin incluir la clave de DeepL. El texto de privacidad y el estado de MarianMT cambian con `version.perfil()`. |
+| `app/version.py` | Fuente única de `VERSION`, autor, licencia, repositorio, perfil de build (`en_modo_cliente()`) y `build_info.json` opcional generado por el empaquetador. Usada por barra lateral, ventana, «Acerca de», `--verificar` y el manifiesto del build. |
 | `phrases_view.py` | **`PhrasesView`**: listado de frases con búsqueda, filtro de origen (`Todas`/`mia`/`tatoeba`/`corregida`), orden, formulario de alta, etiquetas, tarjetas `PhraseCardDelegate`. El ligado de palabras se hace con `INSERT INTO oracion_word SELECT ... WHERE instr(word.texto, ?) OR instr(word.lectura_kana, ?)` (segmentación simplificada; ver §15). |
 | `kanji_graph.py` | Ficha de kanji: significado, onyomi/kunyomi, trazos, nivel, lista de palabras agrupadas por JLPT, lista de frases, botón editar (`KanjiEditDialog`). |
 | `kanji_edit_dialog.py` | `KanjiEditDialog(QDialog)`: edita `kanji` (carácter, onyomi, kunyomi, significado ES/EN, trazos, JLPT, grado, SVG KanjiVG). Señal `kanji_guardado(int)`. |
@@ -615,7 +617,7 @@ python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
 - **Perfil desarrollo**: incluye los servicios de traducción (opcionales) y el manifiesto de modelos; en el primer arranque descarga MarianMT si falta.
 - **Perfil cliente**: `modo_cliente.flag` en la raíz de recursos; excluye además `requests`, `argostranslate`, `deep_translator`, `tqdm` y `numpy`. No descarga modelos.
 - **`EXCLUIR_COMUN`**: `tkinter`, `matplotlib`, `IPython`, `pytest`, `sudachipy`/`sudachidicts`, `transformers`, `torch`, `huggingface_hub` y la pila Qt no usada (WebEngine, Quick/QML, 3D, Multimedia, Charts, DataVisualization, Pdf, Sql, Test, Designer).
-- **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `art/Logo_日本語.png`, `app/data/esquema.sql`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente.
+- **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `art/Logo_日本語.png`, `app/data/esquema.sql`, `THIRD_PARTY_NOTICES.md`, `build_info.json`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente. `preparar_recursos()` genera `build_info.json` con `app.version.VERSION`, perfil, backend, fecha UTC y commit corto (`git rev-parse`); ambos backends lo empaquetan y el manifiesto registra la versión.
 - **Backend Nuitka**: sintaxis `--opcion=valor` (obligatoria en Nuitka 4.x): `--mode=standalone`, `--enable-plugins=pyside6`, `--output-dir=`, `--output-filename=`, `--output-folder-name=`, `--include-data-dir=` y `--include-data-files=` (plural), `--windows-console-mode=disable` y `--nofollow-import-to=` para las exclusiones. Solo `onedir` (en `onefile` los recursos se extraen a una ruta temporal). Requiere compilador C; con `--assume-yes-for-downloads` Nuitka puede descargar uno compatible.
 - `preparar_semilla()`: `PRAGMA wal_checkpoint(TRUNCATE)` + gzip nivel 6 → `build_seed/nihongo_lab.db.gz`; se registra `sha256` en `manifiesto_<perfil>.json`.
 - `empaquetado.flag`: marcador leído por `app/entorno.py::es_frozen()`, necesario porque Nuitka no define `sys.frozen`.
@@ -627,7 +629,7 @@ python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
 
 ### Antivirus y verificación en máquina limpia
 
-`onedir` + sin UPX + sin ofuscación + sin `ajustes.json` empaquetado reducen los falsos positivos; `--firmar` usa `signtool` con `NIHONGO_CERT_SHA1`. `run_app.py --verificar` genera un informe JSON (también en `verificacion.json`, porque en builds `--windowed` `sys.stdout` es `None`). `scripts/verificar_paquete.py` lo ejecuta con `NIHONGO_DATOS` temporal y variables de entorno limpias y valida semilla, esquema, recursos, PySide6 y perfil. `tests/test_empaquetado.py` cubre semilla, argumentos de ambos backends, marcador de entorno y modo cliente sin red.
+`onedir` + sin UPX + sin ofuscación + sin `ajustes.json` empaquetado reducen los falsos positivos; `--firmar` usa `signtool` con `NIHONGO_CERT_SHA1`. `run_app.py --verificar` genera un informe JSON (también en `verificacion.json`, porque en builds `--windowed` `sys.stdout` es `None`). `scripts/verificar_paquete.py` lo ejecuta con `NIHONGO_DATOS` temporal y variables de entorno limpias y valida semilla, esquema, recursos (incluidos logo, avisos y `build_info.json`), PySide6 y perfil. `tests/test_empaquetado.py` cubre semilla, argumentos de ambos backends, marcador de entorno y modo cliente sin red; `tests/test_about_dialog.py` cubre los créditos y el diagnóstico.
 
 ---
 
@@ -710,15 +712,38 @@ El README describe un flujo con `deep-translator` / Argo (traductor de respaldo 
 
 ---
 
-## 16. Atribuciones
+## 16. Atribuciones y créditos
 
-- Datos de diccionario: **JMdict** y **KANJIDIC2** © Electronic Dictionaries Research Group (EDRDG), licencia tipo Creative Commons BY-SA (ver sitio EDRDG).
-- Listas JLPT: ficheros CSV locales `data/jlpt/N?.csv` (curados para el proyecto).
-- Glosas ES de JMdict: cuando proceden del propio JMdict (campo `spa`/`gloss`).
-- Wikcionario: contiene texto de Wikcionario bajo licencia **CC BY-SA** (atribución en «Acerca de» de la app).
-- Modelo MarianMT: `Helsinki-NLP/opus-mt-en-es` (OPUS-MT, CC-BY-4.0 / Apache-2.0 según rama).
-- Ollama + `qwen2.5:7b`: modelo Qwen bajo Apache 2.0; los prompts y el refinado son trabajo propio.
-- DeepL: uso bajo su política de uso justo/cuota gratuita; la clave es del usuario.
+La lista completa y legible para el usuario se reparte entre tres sitios, que
+deben mantenerse sincronizados: `THIRD_PARTY_NOTICES.md` (fuente canónica, se
+empaqueta en la build), el diálogo `AboutDialog` (pestañas «Datos y licencias»,
+«Traducción e IA», «Privacidad» y «Avisos») y el README.
+
+| Recurso | Licencia / condición | Uso |
+| --- | --- | --- |
+| JMdict y KANJIDIC2 (EDRDG) | CC BY-SA 3.0 | Vocabulario, kanji, lecturas y glosas |
+| JmdictFurigana | CC BY-SA (derivado de JMdict) | Desglose kanji/furigana |
+| Wikcionario (`kaikki.org/wiktextract`) | CC BY-SA 3.0 | Definiciones ES de la ingesta local |
+| Tatoeba | CC BY 2.0 FR | Frases de ejemplo |
+| KanjiVG | CC BY-SA 3.0 | SVG de trazos |
+| Listas JLPT `data/jlpt/N?.csv` | Curadas para el proyecto; **no oficiales** | Niveles y listas N5–N1 |
+| Klee One, Yuji Syuku, Noto Sans/Serif JP | SIL OFL 1.1 | Tipografía de la UI (no empaquetada) |
+| `Helsinki-NLP/opus-mt-en-es` | Apache-2.0 en el manifiesto; corpus OPUS CC-BY-4.0 | MarianMT EN→ES |
+| Ollama / `qwen2.5:7b` | MIT / Apache-2.0 | Refinado local opcional |
+| DeepL API | Servicio propietario, clave y cuota del usuario | Re-traducción bajo demanda |
+| PySide6, pykakasi, jaconv, requests, tqdm, transformers, torch, sentencepiece, deepl | Ver `THIRD_PARTY_NOTICES.md` | Dependencias |
+| Código de Nihongo Lab | MIT, © 2026 Jesús Hernández (Gomilo99) / «Yisus H» | Aplicación |
+
+El diálogo también muestra el logotipo y los enlaces al repositorio, las incidencias y la documentación.
+
+### 16.1 Privacidad y diagnóstico
+
+No hay telemetría. La versión cliente no abre conexiones. La build completa
+solo contacta con Hugging Face (descarga única de MarianMT), Ollama en
+`localhost` y DeepL cuando el usuario pulsa los controles correspondientes. Los
+datos se guardan en `nihongo_lab.db` y `ajustes.json`; la clave de DeepL no se
+empaqueta y `AboutDialog.diagnostico()` informa solo de si está configurada,
+nunca de su valor.
 
 ---
 

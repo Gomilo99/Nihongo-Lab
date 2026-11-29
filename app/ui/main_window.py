@@ -13,10 +13,12 @@ from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
 from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
 from app.ui.widgets.add_word_dialog import AddWordDialog
+from app.ui.widgets.about_dialog import AboutDialog
 from app.ui.widgets.cards import ROW_ROLE
 from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
 from app.entorno import en_modo_cliente, ruta_logo
+from app import version
 
 
 def _numero(valor: int) -> str:
@@ -35,7 +37,7 @@ class MainWindow(QMainWindow):
         self._history = []
         self._current_nav_id = "random"
         
-        self.setWindowTitle("Nihongo Lab")
+        self.setWindowTitle(version.titulo_ventana())
         self.setMinimumSize(600, 400)
         self.resize(1100, 700) # Tamaño inicial sugerido, pero permite achicar
         
@@ -221,17 +223,13 @@ class MainWindow(QMainWindow):
             )
         layout.addWidget(self.logo_acerca)
         layout.addWidget(QLabel("Acerca de y fuentes:"))
-        self.lbl_acerca = QLabel()
+        self.lbl_acerca = QLabel(
+            "Datos: JMdict y KANJIDIC2 (EDRDG), Wikcionario, Tatoeba y KanjiVG. "
+            "Licencias, fuentes, traducción e IA, privacidad y estado de la build "
+            "en los créditos completos."
+        )
         self.lbl_acerca.setWordWrap(True)
         self.lbl_acerca.setProperty("class", "Secondary")
-        self.lbl_acerca.setText(
-            "JMdict (diccionario base) · KANJIDIC2 — Electronic Dictionaries "
-            "Research Group, CC BY-SA. "
-            "Wikcionario (volcado offline kaikki.org/wiktextract) — CC BY-SA 3.0; "
-            "de ahí salen las definiciones en español de la ingesta local. "
-            "Tatoeba — frases con licencia CC BY 2.0 FR. "
-            "MarianMT, Ollama y DeepL son servicios de traducción opcionales."
-        )
         layout.addWidget(self.lbl_acerca)
 
         self.lbl_creditos = QLabel(
@@ -241,6 +239,13 @@ class MainWindow(QMainWindow):
         self.lbl_creditos.setWordWrap(True)
         self.lbl_creditos.setProperty("class", "Secondary")
         layout.addWidget(self.lbl_creditos)
+
+        self.lbl_version_ajustes = QLabel(version.etiqueta_version())
+        self.lbl_version_ajustes.setProperty("class", "Secondary")
+        layout.addWidget(self.lbl_version_ajustes)
+        self.btn_creditos = QPushButton("Ver créditos completos…")
+        self.btn_creditos.clicked.connect(self._abrir_creditos)
+        layout.addWidget(self.btn_creditos)
 
         if self.modo_cliente:
             # Versión cliente: solo datos locales, sin red ni traducción.
@@ -255,6 +260,11 @@ class MainWindow(QMainWindow):
 
         layout.addStretch()
         return w
+
+    def _abrir_creditos(self):
+        """Abre el diálogo con licencias, IA, privacidad y diagnóstico."""
+        dialogo = AboutDialog(self.db_conn, self.control_traduccion, self)
+        dialogo.exec()
 
     def _toggle_translation(self, enabled):
         """Activa o pausa la traducción masiva con MarianMT."""

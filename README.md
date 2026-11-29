@@ -14,7 +14,7 @@ Aplicación de escritorio para practicar japonés: vocabulario, kanji y creació
 - **Kanji / Usos**: lecturas *onyomi*/*kunyomi*, significado, trazos, grado y nivel JLPT cuando está disponible, además de las palabras que lo usan.
 - **Frases**: guarda frases japonesas con traducción, etiquetas y listas; consúltalas desde cada palabra.
 - **Listas**: organiza vocabulario y frases, incluidas las listas JLPT si se importaron.
-- **Ajustes**: tema claro/oscuro y preferencias que se conservan entre sesiones.
+- **Ajustes**: tema claro/oscuro, preferencias que se conservan entre sesiones y botón **Ver créditos completos…** (licencias, fuentes de datos, IA, privacidad y diagnóstico).
 - **Traducción pendiente** (build completa): desde el Diccionario o Ajustes, botón «Traducir pendientes (EN → ES) con MarianMT» con contador, progreso y botón de detener. Traduce solo las glosas inglesas que aún no tienen español, sin pisar traducciones manuales ni revisadas.
 
 > La **versión cliente** funciona 100 % en local: no incluye traducción automática, no contacta con servicios externos y no descarga modelos.
@@ -60,3 +60,19 @@ La instalación desde fuentes, la compilación con PyInstaller/Nuitka, las versi
 ## Créditos
 
 **Hecho por Jesús Hernández (Gomilo99) con ayuda de IA.** Algunas traducciones pueden tener errores: revisa siempre el significado en español antes de darlo por bueno.
+
+La versión, el perfil de build y el commit aparecen en la barra lateral. En
+**Ajustes → Ver créditos completos…** encontrarás cinco secciones: resumen y
+estado de los datos, fuentes y licencias, detalle de traducción e IA,
+privacidad y avisos de terceros. El botón **Copiar diagnóstico** prepara un
+texto con la versión y el estado de los servicios para reportar incidencias
+(nunca incluye tu clave de DeepL).
+
+- **Código**: licencia MIT, © 2026 Jesús Hernández (Gomilo99). Repositorio: <https://github.com/Gomilo99/Nihongo-Lab>. [Reportar un error](https://github.com/Gomilo99/Nihongo-Lab/issues).
+- **Datos**: JMdict y KANJIDIC2 © EDRDG (CC BY-SA 3.0), JmdictFurigana, Wikcionario (CC BY-SA 3.0), Tatoeba (CC BY 2.0 FR) y KanjiVG (CC BY-SA 3.0). Las listas JLPT son comunitarias, **no oficiales**.
+- **IA**: MarianMT (`Helsinki-NLP/opus-mt-en-es`, Apache-2.0), Ollama con `qwen2.5:7b` y DeepL (servicio propietario con clave del usuario). Las traducciones manuales y revisadas nunca se sobrescriben.
+- **Fuentes tipográficas**: Klee One, Yuji Syuku, Noto Sans JP y Noto Serif JP (SIL OFL 1.1).
+- **Privacidad**: sin telemetría. La versión cliente no abre conexiones; la completa solo descarga el modelo MarianMT la primera vez y contacta con Ollama o DeepL si tú lo «pides» expresamente. Todo se guarda en tu equipo.
+
+La relación completa de bibliotecas, modelos y licencias está en
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

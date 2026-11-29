@@ -62,6 +62,7 @@ NOMBRES = {"desarrollo": "Nihongo Lab", "cliente": "Nihongo Lab Cliente"}
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 from app.services.modelos_offline import MANIFEST as MANIFESTO_MODELOS  # noqa: E402
+from app.version import VERSION  # noqa: E402
 
 # Módulos que nunca se usan en tiempo de ejecución de la app.
 EXCLUIR_COMUN = (
@@ -240,6 +241,33 @@ def preparar_recursos(ctx: Contexto) -> dict[str, Path]:
         json.dumps(MANIFESTO_MODELOS, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     recursos["modelos"] = manifiesto_modelos
+
+    # La app muestra estos datos en «Acerca de» y en el diagnóstico copiable.
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=RAIZ,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = "desconocido"
+    build_info = carpeta / "build_info.json"
+    build_info.write_text(
+        json.dumps(
+            {
+                "version": VERSION,
+                "perfil": ctx.perfil,
+                "backend": ctx.backend,
+                "generado_en": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "commit": commit,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    recursos["build_info"] = build_info
     return recursos
 
 
@@ -259,7 +287,9 @@ def argumentos_pyinstaller(
         "--add-data", f"{RAIZ / 'app' / 'ui' / 'assets'}{SEP}app/ui/assets",
         "--add-data", f"{RAIZ / 'art' / 'Logo_日本語.png'}{SEP}art",
         "--add-data", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}{SEP}app/data",
+        "--add-data", f"{RAIZ / 'THIRD_PARTY_NOTICES.md'}{SEP}.",
         "--add-data", f"{recursos['marca']}{SEP}.",
+        "--add-data", f"{recursos.get('build_info', RAIZ / 'build' / 'build_info.json')}{SEP}.",
         "--add-data", f"{recursos['modelos']}{SEP}.",
         "--hidden-import", "pykakasi",
         "--hidden-import", "jaconv",
@@ -298,7 +328,9 @@ def argumentos_nuitka(
         f"--include-data-dir={RAIZ / 'app' / 'ui' / 'assets'}=app/ui/assets",
         f"--include-data-files={RAIZ / 'art' / 'Logo_日本語.png'}=art/Logo_日本語.png",
         f"--include-data-files={RAIZ / 'app' / 'data' / 'esquema.sql'}=app/data/esquema.sql",
+        f"--include-data-files={RAIZ / 'THIRD_PARTY_NOTICES.md'}=THIRD_PARTY_NOTICES.md",
         f"--include-data-files={recursos['marca']}=empaquetado.flag",
+        f"--include-data-files={recursos.get('build_info', RAIZ / 'build' / 'build_info.json')}=build_info.json",
         f"--include-data-files={recursos['modelos']}=modelos_manifest.json",
     ]
     if not ctx.consola:
@@ -350,6 +382,7 @@ def escribir_manifiesto(
     """Escribe el inventario del build junto al ejecutable (auditoría y AV)."""
     datos: dict[str, Any] = {
         "producto": "Nihongo Lab",
+        "version": VERSION,
         "perfil": ctx.perfil,
         "backend": ctx.backend,
         "modo": ctx.modo,
@@ -363,7 +396,9 @@ def escribir_manifiesto(
             "app/ui/assets",
             "art/Logo_日本語.png",
             "app/data/esquema.sql",
+            "THIRD_PARTY_NOTICES.md",
             "empaquetado.flag",
+            "build_info.json",
             "modelos_manifest.json",
         ],
         "exclusiones": list(ctx.exclusiones),

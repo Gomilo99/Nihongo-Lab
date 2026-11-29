@@ -138,6 +138,11 @@ def ruta_logo() -> Path:
     return candidatos[0]
 
 
+def ruta_avisos() -> Path:
+    """Avisos de licencias de terceros incluidos en el paquete."""
+    return directorio_recursos() / "THIRD_PARTY_NOTICES.md"
+
+
 def en_modo_cliente() -> bool:
     """True si esta build es la versión cliente (sin red ni Ollama)."""
     valor = os.environ.get("NIHONGO_CLIENTE", "").strip().lower()
