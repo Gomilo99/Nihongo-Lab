@@ -168,6 +168,34 @@ def test_cancelar_detiene_pipelines(tmp_path):
     conn.close()
 
 
+def test_contar_pendientes_y_lanzar_marianmt_sin_limite(tmp_path):
+    """El botón debe traducir TODAS las glosas pendientes, no solo 1000."""
+    db_file = tmp_path / "muchos.db"
+    conn = crear_base_temporal(db_file)
+    conn.executemany(
+        "INSERT INTO word (id, texto, significado_en) VALUES (?, ?, ?)",
+        [(i, f"w{i}", f"word{i}") for i in range(1, 1201)],
+    )
+    conn.commit()
+    ctrl = _crear_control(conn, db_path=str(db_file))
+
+    assert ctrl.contar_pendientes_marian() == 1200
+    hilo = ctrl.lanzar_marianmt()  # por defecto: sin límite
+    hilo.join(timeout=15)
+    assert not hilo.is_alive()
+
+    from app.data.db import get_connection
+
+    conn2 = get_connection(str(db_file))
+    traducidas = conn2.execute(
+        "SELECT COUNT(*) FROM word WHERE significado_es LIKE 'ES:word%'"
+    ).fetchone()[0]
+    conn2.close()
+    assert traducidas == 1200
+    assert ctrl.contar_pendientes_marian() == 0
+    conn.close()
+
+
 def test_estado_modelos_sin_bloquear(tmp_path):
     conn = crear_base_temporal(tmp_path / "test.db")
     ctrl = _crear_control(conn)

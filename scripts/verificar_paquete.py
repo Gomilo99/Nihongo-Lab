@@ -93,6 +93,7 @@ def verificar(
         "esquema_sql": informe.get("esquema_sql") is True,
         "tablas": int(informe.get("tablas") or 0) >= 5,
         "recursos_ui": informe.get("assets") is True,
+        "logo": informe.get("logo") is True,
         "manifiesto_modelos": informe.get("manifiesto_de_modelos") is True,
         "pyside6": bool(informe.get("pyside6")),
         "semilla_restaurada": (

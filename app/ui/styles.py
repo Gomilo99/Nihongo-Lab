@@ -345,6 +345,31 @@ def get_stylesheet(theme_name="washi"):
         border-radius: 12px;
     }}
 
+    #TraduccionPendienteBar {{
+        background-color: {t['bg_card']};
+        border: 1px solid {t['border']};
+        border-radius: 10px;
+        padding: 8px;
+        margin: 4px 0px;
+    }}
+
+    #BotonTraducirPendientes {{
+        background-color: {t['accent']};
+        color: white;
+        font-weight: bold;
+        border: 1px solid {t['accent']};
+    }}
+
+    #BotonTraducirPendientes:hover {{
+        background-color: {t['accent_hover']};
+    }}
+
+    #BotonTraducirPendientes:disabled {{
+        background-color: {t['bg_vocab']};
+        color: {t['text_secondary']};
+        border-color: {t['border']};
+    }}
+
     QLabel.Secondary {{
         color: {t['text_secondary']};
     }}

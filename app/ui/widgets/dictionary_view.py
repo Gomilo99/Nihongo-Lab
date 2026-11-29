@@ -22,8 +22,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.db import registrar_palabra_consultada
+from app.entorno import en_modo_cliente
 from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ui.widgets.cards import ROW_ROLE, WORD_CARD_HEIGHT, WordCardDelegate
+from app.ui.widgets.traduccion_pendiente import TraduccionPendienteBar
 from app.services.control_traduccion import ControlTraduccion
 
 
@@ -89,6 +91,15 @@ class DictionaryView(QWidget):
         self.results.itemDoubleClicked.connect(self._open_selected)
 
         self.result_status = QLabel()
+        self.bar_traduccion = TraduccionPendienteBar(
+            self.db_conn, self.control_traduccion, self
+        )
+        self.bar_traduccion.traduccion_finalizada.connect(
+            self._on_traduccion_finalizada
+        )
+        self.bar_traduccion.setVisible(
+            self.control_traduccion is not None and not en_modo_cliente()
+        )
         self.detail = _DictionaryDetail(control_traduccion=self.control_traduccion)
 
         toolbar = QHBoxLayout()
@@ -123,6 +134,7 @@ class DictionaryView(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addLayout(toolbar)
+        left_layout.addWidget(self.bar_traduccion)
         left_layout.addWidget(self.filters_button)
         left_layout.addWidget(self.filters_panel)
         left_layout.addWidget(self.result_status)
@@ -203,8 +215,8 @@ class DictionaryView(QWidget):
         sort_map = {
             "Recientes primero": "h.ultima_vez IS NULL, h.ultima_vez DESC, w.lectura_kana, w.texto",
             "Lectura A→Z": "w.lectura_kana ASC, w.texto ASC",
-            "Nivel JLPT (N5→N1)": "CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END DESC, w.lectura_kana",
-            "Nivel JLPT (N1→N5)": "CASE WHEN w.jlpt IS NULL THEN 99 ELSE w.jlpt END ASC, w.lectura_kana",
+            "Nivel JLPT (N5→N1)": "w.jlpt IS NULL, w.jlpt DESC, w.lectura_kana",
+            "Nivel JLPT (N1→N5)": "w.jlpt IS NULL, w.jlpt ASC, w.lectura_kana",
             "Palabra A→Z": "w.texto ASC, w.lectura_kana ASC",
         }
         order_by = sort_map.get(self.sort_order.currentText(), "h.ultima_vez IS NULL, h.ultima_vez DESC, w.lectura_kana, w.texto")
@@ -294,9 +306,14 @@ class DictionaryView(QWidget):
         registrar_palabra_consultada(self.db_conn, word_id)
         self.word_selected.emit(word_id)
 
+    def _on_traduccion_finalizada(self, guardadas: int):
+        """Refresca los resultados para mostrar las traducciones ya guardadas."""
+        self.refresh(self.search.text())
+
     def actualizar_fila_traduccion(self, word_id: int, translation: str):
         """Actualiza la fila cacheada y la tarjeta si `word_id` está cargado."""
         self.detail.update_translation(word_id, translation)
+        self.bar_traduccion.actualizar()
         fila = self.db_conn.execute(
             "SELECT id, texto, lectura_kana, romaji, jlpt, tipo, "
             "significado_es, significado_en FROM word WHERE id = ?",

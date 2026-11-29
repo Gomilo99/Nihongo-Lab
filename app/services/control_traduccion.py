@@ -24,13 +24,15 @@ from app.entorno import en_modo_cliente
 from app.data.db import get_db_path
 from app.services.refinador_ollama import RefinadorOllama
 from app.services.traduccion_deepl import TraductorDeepL, LIMITE_MENSUAL_DEFAULT
-from app.services.traduccion_marian import TraductorMarian
+from app.services.traduccion_marian import TraductorMarian, contar_pendientes
 
 
 class ControlTraduccion(QObject):
     """Punto de entrada de la UI a los servicios de traducción."""
 
     progreso = Signal(int, int)
+    progreso_marian = Signal(int, int)
+    marianmt_finalizado = Signal(int)
     traduccion_actualizada = Signal(int, str)
     traduccion_fallida = Signal(int, str)
     error = Signal(str)
@@ -194,6 +196,13 @@ class ControlTraduccion(QObject):
             self._emitir_error(f"MarianMT: {exc}")
             return 0
 
+    def contar_pendientes_marian(self) -> int:
+        """Glosas inglesas pendientes que MarianMT podría rellenar ahora mismo."""
+        try:
+            return contar_pendientes(self.db_conn)
+        except Exception:  # pragma: no cover - defensivo
+            return 0
+
     def run_ollama_batch_pipeline(self, categoria: str, tamano_lote: int = 50) -> int:
         """Refina un lote de la categoría indicada y devuelve el total."""
         if not self._permitido():
@@ -206,9 +215,16 @@ class ControlTraduccion(QObject):
             return 0
 
     # ── Ejecución en segundo plano ───────────────────────────────────────
-    def lanzar_marianmt(self, limite: int = 1000) -> threading.Thread:
+    def lanzar_marianmt(self, limite: int = 0) -> threading.Thread:
+        """Lanza MarianMT en segundo plano; ``limite=0`` traduce todos los pendientes."""
         with self._lock:
-            if self._hilo_marian is not None and self._hilo_marian.is_alive():
+            # Si se detuvo el lote, no reaprovechar el hilo cancelado: el nuevo
+            # worker se encarga de reactivar las banderas en _reiniciar_cancelacion.
+            if (
+                self._hilo_marian is not None
+                and self._hilo_marian.is_alive()
+                and not self.cancelado
+            ):
                 return self._hilo_marian
             hilo = self._lanzar_sin_lock(self._worker_marianmt, limite)
             self._hilo_marian = hilo
@@ -238,19 +254,22 @@ class ControlTraduccion(QObject):
         """Refina con Ollama en un hilo con conexión propia."""
         return self._lanzar(self._worker_retranslate_ollama, word_id, categoria)
 
-    def _worker_marianmt(self, limite: int = 1000) -> None:
+    def _worker_marianmt(self, limite: int = 0) -> None:
+        guardadas = 0
         if not self._permitido():
+            self._emitir_marianmt_finalizado(0)
             return
         self._reiniciar_cancelacion()
         conn = self._conexion_de_hilo()
         if conn is None:
+            self._emitir_marianmt_finalizado(0)
             return
         servicio = TraductorMarian(
             conn,
             traducir_fn=self.marian._traducir_fn,
             tamano_lote=self.marian.tamano_lote,
         )
-        servicio.callback_progreso = self._emitir_progreso
+        servicio.callback_progreso = self._emitir_progreso_marian
         servicio.callback_error = self._emitir_error
         self._registrar_servicio(servicio)
         try:
@@ -258,7 +277,9 @@ class ControlTraduccion(QObject):
                 if self.marian._modelo is not None and self.marian._tokenizer is not None:
                     servicio._modelo = self.marian._modelo
                     servicio._tokenizer = self.marian._tokenizer
-                servicio.traducir_pendientes(limite=limite if limite > 0 else 0)
+                guardadas = servicio.traducir_pendientes(
+                    limite=limite if limite > 0 else 0
+                )
                 if servicio._modelo is not None and self.marian._modelo is None:
                     self.marian._modelo = servicio._modelo
                     self.marian._tokenizer = servicio._tokenizer
@@ -267,6 +288,7 @@ class ControlTraduccion(QObject):
         finally:
             self._desregistrar_servicio(servicio)
             conn.close()
+            self._emitir_marianmt_finalizado(guardadas)
 
     def _worker_ollama_batch(self, categoria: str, tamano_lote: int = 50) -> None:
         if not self._permitido():
@@ -500,6 +522,20 @@ class ControlTraduccion(QObject):
             "_emitir_progreso_impl", self.progreso.emit, int(hecho), int(total)
         )
 
+    def _emitir_progreso_marian(self, hecho: int, total: int) -> None:
+        """Progreso exclusivo del lote MarianMT (no se mezcla con Ollama)."""
+        self._emitir_progreso(hecho, total)
+        self._invocar_en_hilo_principal(
+            "_emitir_progreso_marian_impl", self.progreso_marian.emit,
+            int(hecho), int(total),
+        )
+
+    def _emitir_marianmt_finalizado(self, guardadas: int) -> None:
+        self._invocar_en_hilo_principal(
+            "_emitir_marianmt_finalizado_impl", self.marianmt_finalizado.emit,
+            int(guardadas),
+        )
+
     def _emitir_error(self, mensaje: str) -> None:
         self._invocar_en_hilo_principal(
             "_emitir_error_impl", self.error.emit, str(mensaje)
@@ -524,6 +560,14 @@ class ControlTraduccion(QObject):
     @Slot(int, int)
     def _emitir_progreso_impl(self, hecho: int, total: int) -> None:
         self.progreso.emit(hecho, total)
+
+    @Slot(int, int)
+    def _emitir_progreso_marian_impl(self, hecho: int, total: int) -> None:
+        self.progreso_marian.emit(hecho, total)
+
+    @Slot(int)
+    def _emitir_marianmt_finalizado_impl(self, guardadas: int) -> None:
+        self.marianmt_finalizado.emit(guardadas)
 
     @Slot(str)
     def _emitir_error_impl(self, mensaje: str) -> None:

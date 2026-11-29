@@ -45,6 +45,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+# El comando de empaquetado incluye la ruta del logo (日本語) y la consola de
+# Windows usa cp1252 por defecto: sin esto el `print` del comando falla.
+if sys.stdout is not None:
+    try:
+        if (getattr(sys.stdout, "encoding", "") or "").lower() != "utf-8":
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 RAIZ = Path(__file__).resolve().parent.parent
 SEP = ";" if os.name == "nt" else ":"
 NOMBRES = {"desarrollo": "Nihongo Lab", "cliente": "Nihongo Lab Cliente"}
@@ -248,6 +257,7 @@ def argumentos_pyinstaller(
         "--workpath", str(mutar / "pyinstaller"),
         "--specpath", str(mutar),
         "--add-data", f"{RAIZ / 'app' / 'ui' / 'assets'}{SEP}app/ui/assets",
+        "--add-data", f"{RAIZ / 'art' / 'Logo_日本語.png'}{SEP}art",
         "--add-data", f"{RAIZ / 'app' / 'data' / 'esquema.sql'}{SEP}app/data",
         "--add-data", f"{recursos['marca']}{SEP}.",
         "--add-data", f"{recursos['modelos']}{SEP}.",
@@ -286,6 +296,7 @@ def argumentos_nuitka(
         f"--output-filename={ctx.nombre}.exe",
         f"--output-folder-name={ctx.nombre}",
         f"--include-data-dir={RAIZ / 'app' / 'ui' / 'assets'}=app/ui/assets",
+        f"--include-data-files={RAIZ / 'art' / 'Logo_日本語.png'}=art/Logo_日本語.png",
         f"--include-data-files={RAIZ / 'app' / 'data' / 'esquema.sql'}=app/data/esquema.sql",
         f"--include-data-files={recursos['marca']}=empaquetado.flag",
         f"--include-data-files={recursos['modelos']}=modelos_manifest.json",
@@ -350,6 +361,7 @@ def escribir_manifiesto(
         "modelos": MANIFESTO_MODELOS if not ctx.cliente else {"version": 1, "modelos": []},
         "recursos": [
             "app/ui/assets",
+            "art/Logo_日本語.png",
             "app/data/esquema.sql",
             "empaquetado.flag",
             "modelos_manifest.json",

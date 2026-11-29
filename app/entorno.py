@@ -123,6 +123,21 @@ def ruta_manifiesto_modelos() -> Path:
     return directorio_recursos() / "modelos_manifest.json"
 
 
+def ruta_logo() -> Path:
+    """Logotipo de la app, tanto en el proyecto como en los builds.
+
+    Los empaquetadores copian ``art/Logo_日本語.png`` dentro de la carpeta de
+    recursos; en desarrollo esa misma ruta existe en la raíz del proyecto.
+    """
+    nombre = "Logo_日本語.png"
+    base = directorio_recursos()
+    candidatos = (base / "art" / nombre, base / nombre)
+    for candidato in candidatos:
+        if candidato.is_file():
+            return candidato
+    return candidatos[0]
+
+
 def en_modo_cliente() -> bool:
     """True si esta build es la versión cliente (sin red ni Ollama)."""
     valor = os.environ.get("NIHONGO_CLIENTE", "").strip().lower()

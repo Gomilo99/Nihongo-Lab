@@ -16,6 +16,22 @@ Callback = Callable[[int, int], None]
 CallbackError = Callable[[str], None]
 TraducirFn = Callable[[Sequence[str]], Sequence[str]]
 
+# Una sola definición de «pendiente» para el contador de la UI y el pipeline.
+SQL_PENDIENTES = """
+    SELECT id, significado_en FROM word
+    WHERE (significado_es IS NULL OR significado_es = '')
+      AND significado_en IS NOT NULL AND significado_en != ''
+      AND COALESCE(revisada, 0) = 0
+"""
+
+
+def contar_pendientes(conn: sqlite3.Connection) -> int:
+    """Número de glosas inglesas todavía sin español aptas para MarianMT."""
+    fila = conn.execute(
+        "SELECT COUNT(*) FROM (" + SQL_PENDIENTES + ")"
+    ).fetchone()
+    return int(fila[0]) if fila else 0
+
 
 class TraductorMarian:
     """Traduce ``significado_en`` pendiente hacia ``significado_es`` en lotes."""
@@ -103,14 +119,7 @@ class TraductorMarian:
     # ── Selección y caché ────────────────────────────────────────────────
     def _pendientes(self, limite: int):
         return self.conn.execute(
-            """
-            SELECT id, significado_en FROM word
-            WHERE (significado_es IS NULL OR significado_es = '')
-              AND significado_en IS NOT NULL AND significado_en != ''
-              AND COALESCE(revisada, 0) = 0
-            ORDER BY id
-            LIMIT ?
-            """,
+            SQL_PENDIENTES + " ORDER BY id LIMIT ?",
             (limite,),
         ).fetchall()
 

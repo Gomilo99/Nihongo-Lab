@@ -11,9 +11,10 @@ if sys.stdout is not None:
         pass
 sys.path.append(str(Path(__file__).parent.parent))
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from app.data.db import init_db, get_connection, get_db_path
-from app.entorno import en_modo_cliente
+from app.entorno import en_modo_cliente, ruta_logo
 from app.ui.main_window import MainWindow
 
 
@@ -31,6 +32,9 @@ def main():
 
     # Iniciar UI
     app = QApplication(sys.argv)
+    icono = QIcon(str(ruta_logo()))
+    if not icono.isNull():
+        app.setWindowIcon(icono)
 
     # Build completa: prepara los modelos offline una sola vez. En el cliente
     # y sin red simplemente no hace nada y la app sigue siendo totalmente usable.
@@ -39,6 +43,8 @@ def main():
     preparar_modelos_en_inicio()
 
     window = MainWindow(db_conn, control_traduccion)
+    if not icono.isNull():
+        window.setWindowIcon(icono)
     window.show()
 
     # Loop principal

@@ -2,7 +2,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QStackedWidget
                                 QVBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QScrollArea,
                                 QPushButton, QApplication, QLineEdit)
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QPalette, QPixmap
 
 from app.ui.styles import get_stylesheet, active_palette
 from app.ui.widgets.sidebar import Sidebar
@@ -16,7 +16,13 @@ from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ui.widgets.cards import ROW_ROLE
 from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
-from app.entorno import en_modo_cliente
+from app.entorno import en_modo_cliente, ruta_logo
+
+
+def _numero(valor: int) -> str:
+    """Miles con punto, como se espera en español."""
+    return f"{valor:,}".replace(",", ".")
+
 
 class MainWindow(QMainWindow):
     def __init__(self, db_conn, control_traduccion=None):
@@ -85,6 +91,9 @@ class MainWindow(QMainWindow):
             )
             self.control_traduccion.traduccion_fallida.connect(
                 self._traduccion_fallida
+            )
+            self.control_traduccion.marianmt_finalizado.connect(
+                self._on_marian_finalizado
             )
         
         # Agregar vistas al stack
@@ -158,7 +167,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.translation_status)
 
         # --- Traducción híbrida (MarianMT, Ollama, DeepL) ---
-        self.lbl_hibrida = QLabel("Traducción de precisión (japonés → español):")
+        self.lbl_hibrida = QLabel(
+            "Traducción de glosas (inglés → español) y refinado de precisión:"
+        )
         layout.addWidget(self.lbl_hibrida)
         self.lbl_hibrida_estado = QLabel()
         self.lbl_hibrida_estado.setWordWrap(True)
@@ -170,6 +181,10 @@ class MainWindow(QMainWindow):
         self.btn_marian = QPushButton("Traducir pendientes (MarianMT)")
         self.btn_marian.clicked.connect(self._run_marian)
         hybrid_layout.addWidget(self.btn_marian)
+        self.btn_detener_marian = QPushButton("Detener")
+        self.btn_detener_marian.setEnabled(False)
+        self.btn_detener_marian.clicked.connect(self._detener_marian)
+        hybrid_layout.addWidget(self.btn_detener_marian)
         self.combo_categoria = QComboBox()
         self.combo_categoria.addItem("Verbos", "verbos")
         self.combo_categoria.addItem("Idiomas y expresiones", "idiomas_expresiones")
@@ -197,6 +212,14 @@ class MainWindow(QMainWindow):
         self._actualizar_estado_hibrida()
 
         # ── Acerca de y fuentes ──────────────────────────────────────────
+        self.logo_acerca = QLabel()
+        self.logo_acerca.setAlignment(Qt.AlignCenter)
+        pixmap = QPixmap(str(ruta_logo()))
+        if not pixmap.isNull():
+            self.logo_acerca.setPixmap(
+                pixmap.scaled(80, 80, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            )
+        layout.addWidget(self.logo_acerca)
         layout.addWidget(QLabel("Acerca de y fuentes:"))
         self.lbl_acerca = QLabel()
         self.lbl_acerca.setWordWrap(True)
@@ -210,6 +233,14 @@ class MainWindow(QMainWindow):
             "MarianMT, Ollama y DeepL son servicios de traducción opcionales."
         )
         layout.addWidget(self.lbl_acerca)
+
+        self.lbl_creditos = QLabel(
+            "<b>Hecho por Jesús Hernández (Gomilo99)</b> con ayuda de IA. "
+            "Algunas traducciones pueden tener errores."
+        )
+        self.lbl_creditos.setWordWrap(True)
+        self.lbl_creditos.setProperty("class", "Secondary")
+        layout.addWidget(self.lbl_creditos)
 
         if self.modo_cliente:
             # Versión cliente: solo datos locales, sin red ni traducción.
@@ -231,8 +262,12 @@ class MainWindow(QMainWindow):
             return
         escribir_ajuste("traduccion_masiva", bool(enabled))
         if enabled:
-            self.translation_status.setText("Traduciendo pendientes con MarianMT...")
-            self.control_traduccion.lanzar_marianmt()
+            self.translation_status.setText(
+                "Traduciendo todos los pendientes con MarianMT..."
+            )
+            self.btn_marian.setEnabled(False)
+            self.btn_detener_marian.setEnabled(True)
+            self.control_traduccion.lanzar_marianmt(limite=0)
         else:
             self.control_traduccion.cancelar()
             self.translation_status.setText("Pausa")
@@ -268,12 +303,43 @@ class MainWindow(QMainWindow):
             )
         except Exception as exc:  # pragma: no cover - defensivo
             self.lbl_hibrida_estado.setText(f"Estado no disponible: {exc}")
+        self._actualizar_contador_marian()
+
+    def _actualizar_contador_marian(self):
+        """Muestra cuántas glosas inglesas siguen sin traducción al español."""
+        if not self.control_traduccion:
+            return
+        pendientes = self.control_traduccion.contar_pendientes_marian()
+        self.btn_marian.setText(
+            f"Traducir pendientes (MarianMT): {_numero(pendientes)}"
+        )
+        self.btn_marian.setEnabled(
+            pendientes > 0 and not self.btn_detener_marian.isEnabled()
+        )
 
     def _run_marian(self):
         if self.modo_cliente or not self.control_traduccion:
             return
-        self.translation_status.setText("Traduciendo pendientes con MarianMT...")
-        self.control_traduccion.lanzar_marianmt()
+        self.translation_status.setText(
+            "Traduciendo todos los pendientes con MarianMT..."
+        )
+        self.btn_marian.setEnabled(False)
+        self.btn_detener_marian.setEnabled(True)
+        self.control_traduccion.lanzar_marianmt(limite=0)
+
+    def _detener_marian(self):
+        if not self.control_traduccion:
+            return
+        self.control_traduccion.cancelar()
+        self.btn_detener_marian.setEnabled(False)
+        self.translation_status.setText("Deteniendo el lote de MarianMT...")
+
+    def _on_marian_finalizado(self, guardadas: int):
+        self.btn_detener_marian.setEnabled(False)
+        self.translation_status.setText(
+            f"MarianMT terminó: {_numero(guardadas)} glosas traducidas al español."
+        )
+        self._actualizar_contador_marian()
 
     def _run_ollama(self):
         if self.modo_cliente or not self.control_traduccion:
@@ -339,6 +405,8 @@ class MainWindow(QMainWindow):
                 self.dictionary_view.refresh(self.dictionary_view.search.text())
             else:
                 view.refresh()
+        if nav_id == "settings":
+            self._actualizar_contador_marian()
         self._current_nav_id = nav_id
         self._history.clear()
         self.stacked_views.setCurrentWidget(view)

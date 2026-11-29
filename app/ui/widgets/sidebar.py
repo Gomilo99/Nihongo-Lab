@@ -1,5 +1,8 @@
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QSpacerItem, QSizePolicy
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
+
+from app.entorno import ruta_logo
 
 class Sidebar(QWidget):
     navigation_requested = Signal(str)
@@ -22,7 +25,16 @@ class Sidebar(QWidget):
         self.toggle_button.clicked.connect(self.toggle)
         layout.addWidget(self.toggle_button)
         
-        # Logo o Título
+        # Logo (incluido en la carpeta art/ y en los builds) y título
+        self.logo = QLabel()
+        self.logo.setAlignment(Qt.AlignCenter)
+        pixmap = QPixmap(str(ruta_logo()))
+        if not pixmap.isNull():
+            self.logo.setPixmap(
+                pixmap.scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            )
+        layout.addWidget(self.logo)
+
         self.title = QLabel("Nihongo Lab")
         self.title.setAlignment(Qt.AlignCenter)
         self.title.setStyleSheet("font-size: 20px; font-weight: bold; margin-bottom: 20px;")

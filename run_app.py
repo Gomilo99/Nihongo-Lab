@@ -29,6 +29,7 @@ def verificar() -> int:
         directorio_recursos,
         en_modo_cliente,
         es_frozen,
+        ruta_logo,
         ruta_manifiesto_modelos,
     )
 
@@ -57,6 +58,7 @@ def verificar() -> int:
     for nombre, ruta in (
         ("esquema.sql", recursos / "app" / "data" / "esquema.sql"),
         ("assets", recursos / "app" / "ui" / "assets"),
+        ("logo", ruta_logo()),
         ("semilla comprimida", recursos / "nihongo_lab.db.gz"),
         ("manifiesto de modelos", ruta_manifiesto_modelos()),
     ):
