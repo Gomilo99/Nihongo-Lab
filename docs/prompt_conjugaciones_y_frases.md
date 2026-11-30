@@ -1,5 +1,7 @@
 # Prompt de implementación: conjugaciones y palabras asociadas a frases
 
+> **Nota de estado (1.2.0):** este prompt es el diseño original y se conserva como referencia histórica. Las conjugaciones funcionan con el motor determinista de 17 formas, caché en SQLite y respaldo Ollama opcional; el ligado de frases usa `INSTR`, no SudachiPy empaquetado. Estado real en [DOCUMENTACION_TECNICA.md](DOCUMENTACION_TECNICA.md) §8 y §15.4.
+
 Actúa como ingeniero senior de Python, SQLite y PySide6 dentro de este repositorio. Implementa el análisis morfológico de frases japonesas de forma incremental, offline-first y compatible con el sistema existente.
 
 ## Objetivo

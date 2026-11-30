@@ -1,5 +1,7 @@
 # PROYECTO: "Nihongo Lab", aplicación de escritorio para practicar vocabulario y síntesis de oraciones en japonés
 
+> **Estado actual (noviembre 2026):** este documento conserva los requisitos originales como referencia histórica. La implementación vigente es la **1.2.0**: base con 218.876 palabras y **0 glosas pendientes** de inglés a español (182.495 traducidas con MarianMT), versión centralizada en `app/version.py`, empaquetado con PyInstaller o Nuitka y distribución en GitHub Releases. Las fuentes y los detalles reales están en [README.md](README.md), [docs/GUIA_DESARROLLO.md](docs/GUIA_DESARROLLO.md) y [docs/DOCUMENTACION_TECNICA.md](docs/DOCUMENTACION_TECNICA.md). Algunas ideas de aquí (respaldo Jisho, fuentes tipográficas empaquetadas) no llegaron a implementarse.
+
 ## 1. Contexto y objetivo
 
 Soy hispanohablante, estudio japonés (nivel A2-B1, libro Marugoto A2/B1, preparación JLPT N4-N3) y también juego Zelda y Pokémon en japonés. Quiero una aplicación de escritorio para PC (Windows como prioridad, idealmente multiplataforma) que:
@@ -22,9 +24,9 @@ Idioma de la interfaz: español. Los significados se muestran en español e ingl
     - Listas JLPT N5-N1 de la comunidad (repositorio open-anki-jlpt-decks, CSV de Tanos). Ten en cuenta que no existen listas oficiales del JLPT.
     - Tatoeba (opcional, frases de ejemplo ja-es).
 - Procesamiento de texto: SudachiPy (o fugashi) para separar oraciones en palabras con forma de diccionario y lectura; `jaconv` o `pykakasi` para convertir entre hiragana, katakana y romaji.
-- Traducción de respaldo al español: primero el español de JMdict; si no existe, traducir la glosa en inglés con `argostranslate` (offline, si hay un modelo instalado) y después con `deep-translator` como alternativa online. Las traducciones y la fuente se guardan en SQLite. Nunca encadenes japonés→inglés→español: parte siempre del inglés ya obtenido.
+- Traducción al español: primero el español de JMdict; para el resto de glosas inglesas se usa MarianMT (`Helsinki-NLP/opus-mt-en-es`) de forma masiva y se guarda en SQLite con `fuente_es = 'marianmt'`. En la 1.2.0 ese trabajo está completo (182.495 entradas, 0 pendientes). Ollama y DeepL son refineros opcionales bajo demanda. Nunca encadenes japonés→inglés→español: parte siempre del inglés ya obtenido.
 - Respaldo online opcional: API no oficial de Jisho (`https://jisho.org/api/v1/search/words?keyword=...`) solo cuando la palabra no esté en la base local, con caché y pausas entre peticiones. Si no hay internet, la app debe seguir funcionando.
-- Empaquetado final: PyInstaller para generar un .exe.
+- Empaquetado final: PyInstaller o Nuitka (ambos en modo `onedir` recomendado), con semilla SQLite incluida y manifiesto SHA-256.
 
 ## 3. Modelo de datos (SQLite)
 
@@ -55,7 +57,7 @@ Crea índices en texto, lectura\_kana, jlpt y en las claves de word\_kanji.
 ### 4.2 Tarjeta de detalle: el recuadro grande (requisito clave de diseño)
 
 - Un recuadro central de gran tamaño (mínimo \~400x400 px, escalable con la ventana) que muestre la palabra o el kanji en tipografía enorme, con fondo tipo papel washi y marco elegante, para apreciar bien los trazos.
-- Fuentes japonesas incluidas en la app (empaquetadas, no dependientes del sistema): una de estilo escolar/caligráfico como "Klee One" o "Yuji Syuku" para el recuadro grande, y "Noto Sans JP" / "Noto Serif JP" para el resto de la interfaz.
+- Fuentes japonesas preferidas: "Klee One" o "Yuji Syuku" para el recuadro grande y "Noto Sans JP" / "Noto Serif JP" para el resto de la interfaz. **Estado real:** se usan como familias con fallback del sistema; no van empaquetadas en el ejecutable.
 - Si la palabra tiene varios kanji, mostrar cada uno en su propia celda grande con líneas guía (cruz punteada tipo cuaderno de caligrafía / genkō yōshi).
 - Debajo del recuadro, la ficha con:
     - Palabra con kanji, lectura en hiragana y romaji.
@@ -84,7 +86,7 @@ Crea índices en texto, lectura\_kana, jlpt y en las claves de word\_kanji.
     
 - Palabras escritas solo en hiragana: si la lectura corresponde a una o más palabras con kanji, sugerir los candidatos (por ejemplo はし → 橋 / 箸 / 端) con su significado para que elija. Si JMdict marca la palabra como "normalmente escrita en kana" (etiqueta `uk`), no proponer kanji.
 - Editar y eliminar palabras, y editar el significado en español manualmente (esto prevalece sobre cualquier traducción automática).
-- Traducir glosas inglesas al español con un traductor offline opcional (Argos Translate) y guardar el resultado localmente; usar el traductor online solo como alternativa.
+- Traducir glosas inglesas al español con MarianMT desde el botón «Traducir pendientes (EN → ES)» de la build completa; en 1.2.0 la base ya llega con 0 pendientes. El resultado se guarda localmente con su fuente.
 - Importar desde CSV/TXT (una palabra por línea o con columnas) y exportar listas a CSV y a JSON.
 - Crear, editar y eliminar frases propias con traducción española, tags y listas.
 - Al guardar una frase, enlazar las palabras reconocidas y mostrar desde la ficha de cada palabra todas las frases en las que aparece.

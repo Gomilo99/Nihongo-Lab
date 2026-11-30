@@ -1,9 +1,9 @@
 # Documentación técnica — Nihongo Lab
 
-> Estudio de japonés offline-first con diccionario (JMdict + KANJIDIC2), tarjetas niveladas, kanji con gráfico derivado, frases, listas personalizadas, conjugaciones verbales deterministas con respaldo Ollama y traducción japonés → español híbrida (legado MarianMT / Ollama / DeepL).
+> Estudio de japonés offline-first con diccionario (JMdict + KANJIDIC2), tarjetas niveladas, kanji con gráfico derivado, frases, listas personalizadas, conjugaciones verbales deterministas con respaldo Ollama y traducción de glosas inglés → español: base completada con MarianMT en la 1.2.0 y refinos opcionales con Ollama/DeepL.
 
-Fecha de generación de esta documentación: octubre de 2026.
-Fuente: lectura directa del repositorio. Cualquier discrepancia debe corregirse en este documento o en el código, nunca en ambos.
+Fecha de revisión de esta documentación: noviembre de 2026 (estado de la versión 1.2.0).
+Fuente: lectura directa del repositorio y de la base local. Cualquier discrepancia debe corregirse en este documento o en el código, nunca en ambos.
 
 Para instalación desde fuentes, empaquetado, versiones y modelos offline, véase [GUIA_DESARROLLO.md](GUIA_DESARROLLO.md). Para el usuario final, [README](../README.md).
 
@@ -27,6 +27,7 @@ Para instalación desde fuentes, empaquetado, versiones y modelos offline, véas
 14. [Modo cliente vs. modo completo](#14-modo-cliente-vs-modo-completo)
 15. [Notas de mantenimiento e incoherencias detectadas](#15-notas-de-mantenimiento)
 16. [Atribuciones y licencias](#16-atribuciones-y-licencias)
+17. [Estado 1.2.0: traducción completada y publicación](#17-estado-120-traducción-completada-y-publicación)
 
 ---
 
@@ -51,13 +52,13 @@ Dependencias en `requirements.txt`:
 
 Dependencias opcionales (no fallan si faltan; solo activan prestaciones):
 
-- `transformers` + `torch` → TraductorMarian (`Helsinki-NLP/opus-mt-en-es`).
+- `transformers` + `torch` + `sentencepiece` → TraductorMarian (`Helsinki-NLP/opus-mt-en-es`).
 - `deepl` → TraductorDeepL (requiere además clave API).
 - `ollama` local → refuerzo de conjugaciones y refinado de traducciones.
 
-`requirements-build.txt` requiere `pyinstaller>=6.11`.
+`requirements-build.txt` require `pyinstaller>=6.11` y `nuitka>=2.4` (además de un compilador C para Nuitka).
 
-Licencia: **MIT**, Copyright (c) 2026 Yisus H. (ver `LICENSE`).
+Licencia: **MIT**, Copyright (c) 2026 Jesús Hernández (Gomilo99), también publicado como «Yisus H» (ver `LICENSE`).
 
 ---
 
@@ -68,6 +69,7 @@ Nihongo Lab/
 ├── run_app.py                  # Punto de entrada: from app.main import main; main()
 ├── app/
 │   ├── main.py                 # Arranque de la aplicación
+│   ├── version.py              # VERSION, autoría, licencia, enlaces y build_info
 │   ├── entorno.py              # Rutas (frozen/dev), datos, modo cliente
 │   ├── ajustes.py              # Configuración persistente (ajustes.json)
 │   ├── data/
@@ -95,7 +97,9 @@ Nihongo Lab/
 │   │       ├── flow_layout.py      # Layout fluido
 │   │       ├── conjugation_panel.py # Panel de conjugaciones
 │   │       ├── catalog_views.py    # Vista de kanji y de listas
-│   │       ├── dictionary_view.py  # Diccionario integral
+│   │       ├── dictionary_view.py  # Diccionario integral + barra de pendientes
+│   │       ├── traduccion_pendiente.py # Botón MarianMT, contador, progreso y detener
+│   │       ├── about_dialog.py     # Créditos, licencias, IA, privacidad y diagnóstico
 │   │       ├── phrases_view.py     # Frases (oraciones)
 │   │       ├── kanji_graph.py      # Ficha de kanji con palabras y frases
 │   │       ├── kanji_edit_dialog.py # Diálogo de edición de kanji
@@ -105,24 +109,30 @@ Nihongo Lab/
 │   ├── cargar_datos.py         # Descarga JMdict/KANJIDIC2 y llena la BD
 │   ├── conjugar_verbos.py      # CLI para conjugar verbos (determinista)
 │   ├── ingerir_wiktionary.py   # CLI de ingesta de Wikcionario
-│   └── construir_exe.py        # Empaquetado PyInstaller
+│   ├── preparar_modelos.py     # Descarga/adopta MarianMT en build_seed\modelos
+│   ├── construir_exe.py        # Empaquetado PyInstaller/Nuitka
+│   └── verificar_paquete.py    # Verificación del artefacto en carpeta limpia
 ├── data/
 │   ├── jlpt/                   # N1.csv … N5.csv (semillas de niveles)
 │   └── raw/                    # JMdict.gz, kanjidic2.xml.gz (descargas)
 ├── docs/
-│   ├── prompt_traduccion_hibrida.md       # Diseño/traducciones (referencia)
-│   └── prompt_conjugaciones_y_frases.md   # Diseño/conjugaciones (referencia)
+│   ├── GUIA_DESARROLLO.md                # Instalación, build, semilla y publicación
+│   ├── DOCUMENTACION_TECNICA.md          # Este documento
+│   ├── prompt_traduccion_hibrida.md      # Diseño original (referencia histórica)
+│   └── prompt_conjugaciones_y_frases.md  # Diseño original (referencia histórica)
+├── art/Logo_日本語.png         # Icono, sidebar y «Acerca de»
+├── THIRD_PARTY_NOTICES.md      # Licencias (fuente canónica, se empaqueta)
 ├── build_seed/                 # nihongo_lab.db.gz (BD semilla comprimida)
 ├── tests/                      # Suite pytest (ver §13)
-├── nihongo_lab.db              # Base de datos local (ignorada por git)
+├── nihongo_lab.db              # Base de datos local con las traducciones (ignorada)
 ├── ajustes.json                # Configuración del usuario (ignorada por git)
 ├── README.md, Requerimientos.md
 └── requirements*.txt
 ```
 
-Archivos ignorados por git (`.gitignore`): `build_seed/`, `ajustes.json`, `modo_cliente.flag`, `*.db*`, `*.spec`, `*.manifest`, `dist/`, `build/`, `data/raw/`, `.venv/`, `.env/`.
+Archivos ignorados por git (`.gitignore`): `build_seed/`, `ajustes.json`, `modo_cliente.flag`, `nihongo_lab.db`, `*.db`, `nihongo_lab.db-shm`, `nihongo_lab.db-wal`, `*.spec`, `*.manifest`, `dist/`, `build/`, `data/raw/`, `.venv/`, `.env/`. La BD y la semilla **no** se versionan: se regeneran en local y se distribuyen en el Release.
 
-> ⚠️ **Seguridad**: `ajustes.json` contiene la clave API de DeepL en texto plano. Está ignorada por git, pero si se entrega una carpeta junto al `.exe`, la clave viaja con ella. Conviene documentar al usuario que esa clave es personal y no debe compartirse.
+> ⚠️ **Seguridad**: `ajustes.json` contiene la clave API de DeepL en texto plano. Está ignorada por git y **no se empaqueta**; no obstante, si se entrega una carpeta de usuario junto al `.exe`, la clave viaja con ella. La clave es personal y no debe compartirse; `AboutDialog.diagnostico()` nunca la muestra.
 
 ---
 
@@ -200,7 +210,7 @@ PRAGMA temp_store = MEMORY
 
 ### 6.2 Semilla comprimida
 
-Si la BD no existe (o existe vacía), `_copia_semilla(destino)` la restaura desde `nihongo_lab.db.gz` (recursos) o desde un `nihongo_lab.db` previo. En el repo, la semilla vive en `build_seed/nihongo_lab.db.gz` (≈ 37-42 MB comprimido; la BD descomprimida ≈ 122 MB). El empaquetador regenera esta semilla al construir (ver §12).
+Si la BD no existe (o existe vacía), `_copia_semilla(destino)` la restaura desde `nihongo_lab.db.gz` (recursos) o desde un `nihongo_lab.db` previo. La semilla se genera en `build_seed/nihongo_lab.db.gz` (≈ 52,7 MB comprimido en 1.2.0; la BD descomprimida ≈ 150 MB) y **no está en el repo**: se produce en local con las traducciones ya aplicadas y se empaqueta en cada build (ver §12). Contiene 218.876 palabras con `significado_es` y 0 pendientes EN → ES.
 
 ### 6.3 Arranque (`init_db`)
 
@@ -335,15 +345,16 @@ PRIORIDAD_FUENTES = {
 
 `guardar_matices(conn, word_id, matices)` conserva los matices sin tocar el significado.
 
-Valores de `word.fuente_es` (convención del proyecto): `jmdict`, `wiktionary`, `katakana_en`, `marianmt`, `ollama`, `deepl`, `traduccion_auto`, `manual`.
+Valores de `word.fuente_es` (convención del proyecto): `jmdict`, `wiktionary`, `katakana_en`, `marianmt`, `ollama`, `deepl`, `traduccion_auto`, `manual`. La base 1.2.0 también conserva 2.054 filas históricas con `traduccion_auto_fondo`, que no está en el diccionario de prioridades y por tanto se trata con prioridad 0. Distribución real de fuentes: `marianmt` 182.495, `jmdict` 34.308, `traduccion_auto_fondo` 2.054, `manual` 7, `traduccion_auto` 7 y `deepl` 5.
 
 ### 7.2 `TraductorMarian` (`traduccion_marian.py`)
 
 - Modelo `Helsinki-NLP/opus-mt-en-es`, import diferido de `transformers`/`torch`; si no están instalados, `disponible()` es `False` y no rompe la app.
 - `traducir_fn` **inyectable** (`Sequence[str] → Sequence[str]`) para testear sin el modelo.
 - `tamano_lote` por defecto 64, modo batch, soporte CPU/GPU.
-- `traducir_pendientes(limite=0, tamano_lote=None)`: selecciona palabras con `significado_en` y sin `significado_es` (o `fuente_es='traduccion_auto'`), consulta primero `traduccion_cache`, traduce el resto y guarda con `guardar_traduccion(..., "marianmt")`.
-- Callbacks `callback_progreso(actual, total)` y `callback_error(str)`; flag `cancelado` para abortar entre lotes.
+- `SQL_PENDIENTES` es la definición única de «pendiente»: `significado_en` no vacío, `significado_es` vacío/NULL y `COALESCE(revisada, 0) = 0`. `contar_pendientes(conn)` alimenta el contador de la UI y el pipeline.
+- `traducir_pendientes(limite=0, tamano_lote=None)`: con `limite=0` traduce **todos** los pendientes; consulta primero `traduccion_cache`, traduce el resto y guarda con `guardar_traduccion(..., "marianmt")`.
+- Callbacks `callback_progreso(actual, total)` y `callback_error(str)`; flag `cancelado` para abortar entre lotes. En 1.2.0 el contador inicial es 0: las 182.495 traducciones ya están aplicadas en la semilla.
 
 ### 7.3 `RefinadorOllama` (`refinador_ollama.py`)
 
@@ -367,8 +378,10 @@ Valores de `word.fuente_es` (convención del proyecto): `jmdict`, `wiktionary`, 
 
 ```python
 class ControlTraduccion(QObject):
-    progreso = Signal(int, int)         # (actual, total)
+    progreso = Signal(int, int)              # (actual, total) genérico
+    progreso_marian = Signal(int, int)       # (actual, total) del botón de pendientes
     traduccion_actualizada = Signal(int, str)  # (word_id, significado_es)
+    marianmt_finalizado = Signal(int)        # guardadas al terminar/cancelar
     error = Signal(str)
 ```
 
@@ -376,8 +389,9 @@ class ControlTraduccion(QObject):
 - `self.modo_cliente = en_modo_cliente()` → el guard `_permitido()` bloquea operaciones de red en modo cliente.
 - Conecta los *callbacks* de progreso/error de Marian y Ollama a las señales Qt.
 - Lanza trabajos largos en **hilos `threading.Thread(daemon=True)`** vía `_lanzar(...)`; cada hilo abre su **propia conexión SQLite** (nunca comparten `db_conn` con el hilo de Qt). `cancelar()` marca `self.cancelado=True`, espera los hilos y cierra.
-- Métodos *síncronos* (emitir señales / guardar): `retranslate_word_deepl`, `retranslate_word_ollama`, `traducir_prioritaria` (traduce la ficha actual con Marian single-shot), `run_marianmt_pipeline(limite=0)`, `run_ollama_batch_pipeline(categoria, tamano_lote=50)`.
-- Envoltorios asíncronos: `lanzar_marianmt(limite=1000)`, `lanzar_ollama_batch`, `lanzar_retranslate_deepl`, `lanzar_retranslate_ollama`.
+- Métodos *síncronos* (emitir señales / guardar): `retranslate_word_deepl`, `retranslate_word_ollama`, `traducir_prioritaria` (traduce la ficha actual con Marian single-shot), `run_marianmt_pipeline(limite=0)`, `run_ollama_batch_pipeline(categoria, tamano_lote=50)`, `contar_pendientes_marian()`.
+- Envoltorios asíncronos: `lanzar_marianmt(limite=0)` (todos los pendientes), `lanzar_ollama_batch`, `lanzar_retranslate_deepl`, `lanzar_retranslate_ollama`.
+- `TraduccionPendienteBar` conecta `progreso_marian`/`marianmt_finalizado`, muestra el contador devuelto por `contar_pendientes_marian()` y ofrece «Detener» mediante `cancelar()`. Se muestra en Diccionario y Ajustes solo en la build completa.
 - Estado: `estado_deepl()` (clave configurada / cuota restante) y `estado_modelos()` (comprueba `transformers`, `torch`, `deepl` e `ollama` sin bloquear, con timeouts).
 
 ### 7.6 Ingesta de Wikcionario (`ingesta_wiktionary.py`)
@@ -388,16 +402,21 @@ class ControlTraduccion(QObject):
 - **Gairaigo**: palabras katakana cuyo equivalente inglés están en `_INGLES_ES_GAIRAIGO` (60+ entradas: computer→computadora, coffee→café, beer→cerveza, television→televisión…) se resuelven sin LLM y se guardan con `fuente_es="katakana_en"` (`es_katakana()`, `resolver_gairaigo(conn)`).
 - Idempotente: nunca pisa `revisada` ni `manual`.
 
-### 7.7 Flujo completo de traducción (ideal)
+### 7.7 Flujo de traducción en la 1.2.0
+
+La semilla distribuida ya contiene el español resuelto, por lo que el arranque no lanza traducciones en segundo plano:
 
 ```
-Arranque → MarianMT "traducción_auto" (masiva, offline, en segundo plano)
-       → Ingesta Wikcionario (offline, rellena vacíos con glosas de calidad)
-       → Gairaigo (katakana_en)
-       → Refinado Ollama (por lotes/categorías, matices)
-       → DeepL (prioridades N5/N4 + re-traducción bajo demanda)
+Semilla 1.2.0 (218.876 con español; 182.495 marianmt; 0 pendientes)
+       → usuario añade una palabra / aparece una glosa nueva
+       → botón MarianMT (build completa): lanzar_marianmt(limite=0) hasta 0 pendientes
+       → opcional: Ingesta Wikcionario (solo_vacio) y gairaigo (katakana_en)
+       → opcional: refinado Ollama (por lotes/categorías, matices)
+       → opcional: DeepL bajo demanda (N5/N4 y ficha individual)
        → revisión humana → manual (100)
 ```
+
+Las vías opcionales respetan siempre `revisada=1` y la prioridad de fuentes; la build cliente no las expone.
 
 ---
 
@@ -487,8 +506,8 @@ Elementos:
 - `QStackedWidget` con las vistas: `random`, `dict`, `kanji`, `phrase`, `lists`, `practice`, `settings` (la ficha de palabra y la de kanji se muestran mediante `navigate_detail`/`navigate_kanji_graph` dentro del mismo stack).
 - `Sidebar` a la izquierda (navegación, logotipo y `version.etiqueta_version()`). Tamaño mínimo 600×400; tamaño inicial 1100×700.
 - Conexiones de señales de traducción (si `translator_service` existe): `progreso → _translation_progress` (barra de estado), `error → _translation_error`, `traduccion_actualizada → detail_view.update_translation`.
-- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botones de refuerzo MarianMT y Ollama por lotes —el de MarianMT muestra el n.º de pendientes y traduce **todos** los pendientes con `limite=0`—, estado de modelos, clave DeepL), sección «Acerca de» con el logotipo, los créditos «Hecho por Jesús Hernández (Gomilo99) con ayuda de IA. Algunas traducciones pueden tener errores.», la versión y el botón «Ver créditos completos…», que abre `AboutDialog`.
-- `TraduccionPendienteBar` se muestra además en el Diccionario (build completa): contador `contar_pendientes()`, barra de progreso (`progreso_marian`), botón «Detener» y refresco de resultados al terminar (`marianmt_finalizado`). En la versión cliente queda oculta.
+- `create_settings_view()`: selector de tema (`auto` + 7 temas), widgets de traducción (check «traducción automática IL→ES» legado, botón «Traducir pendientes (EN → ES) con MarianMT» con contador/progreso/detener y `limite=0`, botón de Ollama por lotes, estado de modelos, clave DeepL), sección «Acerca de» con el logotipo, los créditos «Hecho por Jesús Hernández (Gomilo99) con ayuda de IA. Algunas traducciones pueden tener errores.», la versión y el botón «Ver créditos completos…», que abre `AboutDialog`.
+- `TraduccionPendienteBar` se muestra además en el Diccionario (build completa): contador `contar_pendientes_marian()` (0 en la semilla 1.2.0), barra de progreso (`progreso_marian`), botón «Detener» y refresco de resultados al terminar (`marianmt_finalizado`). En la versión cliente queda oculta.
 - `Sidebar` y la ventana principal usan `app.entorno.ruta_logo()` (`art/Logo_日本語.png`) como logotipo/icono; el archivo se empaqueta en ambos backends.
 - `apply_theme(theme_name)`: aplica QSS + paleta; notifica a `PanelConjugacion.refrescar_tema()`.
 - Atajo `Ctrl+E` → editar (ficha de palabra o diccionario).
@@ -547,7 +566,7 @@ run_app.py → app.main.main()
 
 ### 10.2 Traducción bajo demanda
 
-`detail_card.py` / `dictionary_view.py`, al mostrar una palabra sin español o con fuente de menor prioridad, ofrecen «Traducir con DeepL» / «Refinar con Ollama». Nota: ese flujo depende de `self.control_traduccion` dentro de la ventana, que en el arranque normal es `None` (ver §15).
+`detail_card.py` / `dictionary_view.py`, al mostrar una palabra con fuente de menor prioridad, ofrecen «Traducir con DeepL» / «Refinar con Ollama». El arranque normal pasa `control_traduccion` a `MainWindow` (ver §15.1), así que los botones funcionan en la build completa; en cliente son `None` y quedan ocultos. En la 1.2.0 las palabras de la semilla ya tienen español, por lo que este flujo es opcional.
 
 ### 10.3 Conjugación
 
@@ -615,11 +634,11 @@ python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
 ```
 
 - **Perfil desarrollo**: incluye los servicios de traducción (opcionales) y el manifiesto de modelos; en el primer arranque descarga MarianMT si falta.
-- **Perfil cliente**: `modo_cliente.flag` en la raíz de recursos; excluye además `requests`, `argostranslate`, `deep_translator`, `tqdm` y `numpy`. No descarga modelos.
+- **Perfil cliente**: `modo_cliente.flag` en la raíz de recursos; excluye además `requests`, `tqdm`, `numpy` y los nombres heredados `argostranslate`/`deep_translator` (ya no son dependencias activas). No descarga modelos ni muestra la barra de pendientes.
 - **`EXCLUIR_COMUN`**: `tkinter`, `matplotlib`, `IPython`, `pytest`, `sudachipy`/`sudachidicts`, `transformers`, `torch`, `huggingface_hub` y la pila Qt no usada (WebEngine, Quick/QML, 3D, Multimedia, Charts, DataVisualization, Pdf, Sql, Test, Designer).
 - **Backend PyInstaller**: `--onedir` por defecto (o `--onefile`), `--noupx` por defecto, `--add-data` con separador `;` (Windows) para `app/ui/assets`, `art/Logo_日本語.png`, `app/data/esquema.sql`, `THIRD_PARTY_NOTICES.md`, `build_info.json`, semilla, `empaquetado.flag`, `modelos_manifest.json` y el flag de cliente. `preparar_recursos()` genera `build_info.json` con `app.version.VERSION`, perfil, backend, fecha UTC y commit corto (`git rev-parse`); ambos backends lo empaquetan y el manifiesto registra la versión.
 - **Backend Nuitka**: sintaxis `--opcion=valor` (obligatoria en Nuitka 4.x): `--mode=standalone`, `--enable-plugins=pyside6`, `--output-dir=`, `--output-filename=`, `--output-folder-name=`, `--include-data-dir=` y `--include-data-files=` (plural), `--windows-console-mode=disable` y `--nofollow-import-to=` para las exclusiones. Solo `onedir` (en `onefile` los recursos se extraen a una ruta temporal). Requiere compilador C; con `--assume-yes-for-downloads` Nuitka puede descargar uno compatible.
-- `preparar_semilla()`: `PRAGMA wal_checkpoint(TRUNCATE)` + gzip nivel 6 → `build_seed/nihongo_lab.db.gz`; se registra `sha256` en `manifiesto_<perfil>.json`.
+- `preparar_semilla()`: `PRAGMA wal_checkpoint(TRUNCATE)` + gzip nivel 6 → `build_seed/nihongo_lab.db.gz` (~52,7 MB en 1.2.0, con 0 pendientes); se registra `sha256` en `manifiesto_<perfil>.json`. La semilla y la BD están ignoradas por git: se generan en local y se adjuntan al Release, no al repositorio.
 - `empaquetado.flag`: marcador leído por `app/entorno.py::es_frozen()`, necesario porque Nuitka no define `sys.frozen`.
 - Salidas: `dist\Nihongo Lab\Nihongo Lab.exe` y `dist\Nihongo Lab Cliente\Nihongo Lab Cliente.exe` (o directamente en `dist\` con `--modo onefile`).
 
@@ -629,7 +648,7 @@ python scripts\construir_exe.py [ --perfil desarrollo|cliente | --cliente ]
 
 ### Antivirus y verificación en máquina limpia
 
-`onedir` + sin UPX + sin ofuscación + sin `ajustes.json` empaquetado reducen los falsos positivos; `--firmar` usa `signtool` con `NIHONGO_CERT_SHA1`. `run_app.py --verificar` genera un informe JSON (también en `verificacion.json`, porque en builds `--windowed` `sys.stdout` es `None`). `scripts/verificar_paquete.py` lo ejecuta con `NIHONGO_DATOS` temporal y variables de entorno limpias y valida semilla, esquema, recursos (incluidos logo, avisos y `build_info.json`), PySide6 y perfil. `tests/test_empaquetado.py` cubre semilla, argumentos de ambos backends, marcador de entorno y modo cliente sin red; `tests/test_about_dialog.py` cubre los créditos y el diagnóstico.
+`onedir` + sin UPX + sin ofuscación + sin `ajustes.json` empaquetado reducen los falsos positivos; `--firmar` usa `signtool` con `NIHONGO_CERT_SHA1`. `run_app.py --verificar` genera un informe JSON (también en `verificacion.json`, porque en builds `--windowed` `sys.stdout` es `None`). `scripts/verificar_paquete.py` lo ejecuta con `NIHONGO_DATOS` temporal y variables de entorno limpias y valida semilla, esquema, recursos (incluidos logo, avisos y `build_info.json`), PySide6 y perfil. `tests/test_empaquetado.py` cubre semilla, argumentos de ambos backends, marcador de entorno y modo cliente sin red; `tests/test_about_dialog.py` cubre los créditos y el diagnóstico; `tests/test_traduccion_pendiente_ui.py` cubre el contador/progreso/detener del botón MarianMT.
 
 ---
 
@@ -645,16 +664,21 @@ Casos por archivo:
 
 | Archivo | Cubre |
 | --- | --- |
+| `test_about_dialog.py` | Créditos con fuentes/licencias/IA/privacidad; diagnóstico sin clave DeepL; cliente sin conexiones; apertura desde Ajustes; etiqueta con `build_info`. |
 | `test_conjugaciones.py` | Casos deterministas parametrizados (verbo, lectura, tipo, esperado); ある supletivo; raíces de 来る; clasificación por tipo+heurística; alias `VerbConjugationService`; español conjugado y primer sentido; todas las formas con rōmaji y español; caché que no duplica; guardado idempotente; borrado; normalización Ollama sin red. |
 | `test_control_traduccion.py` | Prioridad manual>deepl; prioridad deepl>ollama>marian; pipeline MarianMT por lotes; división de lote de Ollama ante JSON inválido; cuota DeepL bloquea; `traducir_prioritaria` en hilo; `cancelar` detiene pipelines; `estado_modelos` sin bloquear; modo cliente bloquea operaciones. |
+| `test_empaquetado.py` | Semilla comprimida, argumentos PyInstaller/Nuitka, exclusión de red en cliente, manifiesto con SHA-256, marcador frozen, adopción de caché HF y parseo de `--verificar`. |
+| `test_guardado_edicion.py` | Persistencia de ediciones de palabras y campos relacionados. |
 | `test_ingesta_wiktionary.py` | Rellena vacíos y no pisa manuales; `resolver_gairaigo` traduce katakana; `es_katakana`. |
 | `test_migraciones.py` | Migración agrega columnas y es idempotente. |
 | `test_refinador_ollama.py` | Parseo JSON con bloques/ruido; JSON inválido; prompt por categoría; lote que se divide a la mitad al fallar; palabra individual. |
+| `test_regresiones_crashes.py` | Regresiones de interfaz y arranque que antes provocaban fallos. |
 | `test_traduccion_deepl.py` | Bloquea al agotar cuota; registra consumo y guarda; no pisa manual pero consume. |
 | `test_traduccion_marian.py` | Traduce pendientes y respeta manuales; usa caché sin recalcular. |
+| `test_traduccion_pendiente_ui.py` | Contador, progreso, cancelación y conexión de la barra de MarianMT. |
 | `test_ui_precision.py` | `categoria_sugerida_por_tipo_y_texto` (categoría para refinado). |
 
-Ejecutar: `python -m pytest` (desde la raíz del proyecto, con el `.venv` activado).
+Ejecutar: `python -m pytest -q` (desde la raíz del proyecto, con el `.venv` activado). En 1.2.0: **76 pruebas, todas pasan**.
 
 ---
 
@@ -662,7 +686,9 @@ Ejecutar: `python -m pytest` (desde la raíz del proyecto, con el `.venv` activa
 
 | Capacidad | Completo | Cliente |
 | --- | --- | --- |
-| Motores de traducción (MarianMT/Ollama/DeepL) | Sí | No (bibliotecas excluidas) |
+| Glosas ES de la semilla 1.2.0 | Sí (218.876; 0 pendientes) | Sí (misma semilla) |
+| Botón «Traducir pendientes» y barra de progreso | Sí | No (oculto) |
+| Motores MarianMT/Ollama/DeepL | Sí, opcionales | No (bibliotecas excluidas) |
 | Conjugación con respaldo Ollama | Sí | Solo determinista (`permitir_ia` = `not en_modo_cliente()`) |
 | Búsqueda en línea de KanjiVG | Sí | No |
 | Red en general | requests disponible | requests **excluido** |
@@ -694,9 +720,9 @@ Por tanto las señales de traducción, la fila de precisión de las fichas y los
 
 El check de Ajustes ya no llama a los métodos inexistentes `activar_traduccion_masiva`/`desactivar_traduccion_masiva` del diseño original: usa `lanzar_marianmt(limite=0)` / `cancelar()`. El diseño antiguo preveía un `TraductorFondo` que ya no existe en `app/services`.
 
-### 15.3 Legado de traducción del README
+### 15.3 Legado de traducción (documentación histórica)
 
-El README describe un flujo con `deep-translator` / Argo (traductor de respaldo EN→ES con caché en `traduccion_cache`). Actualmente el único consumidor de `traduccion_cache` es MarianMT; no existe esa clase en el árbol.
+Los prompts de diseño y `Requerimientos.md` describen un respaldo con `argostranslate` / `deep-translator` y un `TraductorFondo` que ya no existen. El flujo activo es `TraductorMarian` + `ControlTraduccion`, con Ollama y DeepL como refinos opcionales; el único consumidor de `traduccion_cache` es MarianMT. El README y esta guía ya reflejan el estado real.
 
 ### 15.4 Segmentación de frases (simplificada)
 
@@ -708,16 +734,17 @@ El README describe un flujo con `deep-translator` / Argo (traductor de respaldo 
 
 ### 15.6 Semilla y tamaño
 
-`nihongo_lab.db` en desarrollo ≈ 122 MB; `build_seed/nihongo_lab.db.gz` ≈ 37 MB. El primer arranque con un `.exe` recién construido descomprime/restaura la semilla automáticamente (`_copia_semilla`).
+En 1.2.0, `nihongo_lab.db` en desarrollo ≈ 150 MB y `build_seed/nihongo_lab.db.gz` ≈ 52,7 MB (el crecimiento respecto a la documentación anterior viene de las 182.495 traducciones MarianMT ya aplicadas). El primer arranque con un `.exe` recién construido descomprime/restaura la semilla automáticamente (`_copia_semilla`). Ni la BD ni la semilla están en git: se reconstruyen en local y se distribuyen con el Release (ver §17).
 
 ---
 
 ## 16. Atribuciones y créditos
 
-La lista completa y legible para el usuario se reparte entre tres sitios, que
+La lista completa y legible para el usuario se reparte entre cuatro sitios, que
 deben mantenerse sincronizados: `THIRD_PARTY_NOTICES.md` (fuente canónica, se
-empaqueta en la build), el diálogo `AboutDialog` (pestañas «Datos y licencias»,
-«Traducción e IA», «Privacidad» y «Avisos») y el README.
+empaqueta en la build), el diálogo `AboutDialog` (pestañas «Resumen», «Datos y
+licencias», «Traducción e IA», «Privacidad» y «Avisos»), el README y
+`GUIA_DESARROLLO.md`.
 
 | Recurso | Licencia / condición | Uso |
 | --- | --- | --- |
@@ -728,7 +755,7 @@ empaqueta en la build), el diálogo `AboutDialog` (pestañas «Datos y licencias
 | KanjiVG | CC BY-SA 3.0 | SVG de trazos |
 | Listas JLPT `data/jlpt/N?.csv` | Curadas para el proyecto; **no oficiales** | Niveles y listas N5–N1 |
 | Klee One, Yuji Syuku, Noto Sans/Serif JP | SIL OFL 1.1 | Tipografía de la UI (no empaquetada) |
-| `Helsinki-NLP/opus-mt-en-es` | Apache-2.0 en el manifiesto; corpus OPUS CC-BY-4.0 | MarianMT EN→ES |
+| `Helsinki-NLP/opus-mt-en-es` | Apache-2.0 en el manifiesto; corpus OPUS CC-BY-4.0 | MarianMT EN→ES: 182.495 glosas de la semilla 1.2.0 |
 | Ollama / `qwen2.5:7b` | MIT / Apache-2.0 | Refinado local opcional |
 | DeepL API | Servicio propietario, clave y cuota del usuario | Re-traducción bajo demanda |
 | PySide6, pykakasi, jaconv, requests, tqdm, transformers, torch, sentencepiece, deepl | Ver `THIRD_PARTY_NOTICES.md` | Dependencias |
@@ -739,12 +766,52 @@ El diálogo también muestra el logotipo y los enlaces al repositorio, las incid
 ### 16.1 Privacidad y diagnóstico
 
 No hay telemetría. La versión cliente no abre conexiones. La build completa
-solo contacta con Hugging Face (descarga única de MarianMT), Ollama en
-`localhost` y DeepL cuando el usuario pulsa los controles correspondientes. Los
-datos se guardan en `nihongo_lab.db` y `ajustes.json`; la clave de DeepL no se
-empaqueta y `AboutDialog.diagnostico()` informa solo de si está configurada,
-nunca de su valor.
+solo contacta con Hugging Face cuando se prepara/usa MarianMT para entradas
+nuevas, con Ollama en `localhost` y con DeepL cuando el usuario pulsa los
+controles correspondientes. Los datos se guardan en `nihongo_lab.db` y
+`ajustes.json`; la clave de DeepL no se empaqueta y `AboutDialog.diagnostico()`
+informa solo de si está configurada, nunca de su valor.
+
+**Disclaimer:** las glosas MarianMT son traducciones automáticas no revisadas
+(`revisada = 0` en la semilla 1.2.0). La aplicación es una ayuda para el
+estudio, no una fuente lingüística definitiva; los significados deben
+contrastarse con diccionarios y materiales oficiales antes de usarlos en
+contextos importantes. Las traducciones manuales y marcadas como revisadas se
+respetan y nunca se sobrescriben.
 
 ---
 
-*Documento mantenido a mano; se revisa frente al código siempre que cambie el comportamiento.*
+## 17. Estado 1.2.0: traducción completada y publicación
+
+### 17.1 Base distribuida
+
+| Dato | Valor observado en la BD local 1.2.0 |
+| --- | ---: |
+| Palabras (`word`) | 218.876 |
+| Con `significado_en` | 218.876 |
+| Con `significado_es` | 218.876 |
+| Pendientes EN → ES | 0 |
+| `fuente_es = 'marianmt'` | 182.495 |
+| `fuente_es = 'jmdict'` | 34.308 |
+| `fuente_es = 'traduccion_auto_fondo'` | 2.054 |
+| Manual / `traduccion_auto` / DeepL | 7 / 7 / 5 |
+| Marcadas `revisada = 1` | 0 |
+
+La semilla `build_seed/nihongo_lab.db.gz` refleja exactamente esos recuentos. No está versionada: se genera desde la BD local con `preparar_semilla()` y se empaqueta en el cliente y en la build completa. Un `git clone` **no** incluye las traducciones; para replicarlas, reutiliza la semilla del Release o ejecuta el pipeline de MarianMT hasta 0 pendientes antes de construir (ver `GUIA_DESARROLLO.md` §2 y §6).
+
+### 17.2 Versión y Release
+
+`app/version.py` es la única fuente de `VERSION = "1.2.0"`; `build_info.json`, el manifiesto, la barra lateral, «Acerca de» y `--verificar` lo propagan. El tag `v1.2.0` está subido, pero no existe un Release con artefactos. La publicación real consiste en adjuntar al Release de GitHub los ZIP de `dist\Nihongo Lab Cliente\` y `dist\Nihongo Lab\`, los manifiestos SHA-256 y opcionalmente la semilla; el procedimiento completo está en `GUIA_DESARROLLO.md` §11.
+
+### 17.3 Verificación rápida antes de publicar
+
+```powershell
+python -m pytest -q              # 76 passed
+python run_app.py --verificar
+python scripts\construir_exe.py --cliente --verificar
+python scripts\verificar_paquete.py --perfil cliente
+```
+
+---
+
+*Documento mantenido a mano; se revisa frente al código y la base local siempre que cambie el comportamiento.*

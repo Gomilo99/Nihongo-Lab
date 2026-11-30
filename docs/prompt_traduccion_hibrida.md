@@ -1,5 +1,7 @@
 # Prompt de implementación: traducción híbrida y refinería de matices (japonés → español)
 
+> **Nota de estado (1.2.0):** este prompt es el diseño original y se conserva como referencia histórica. La implementación vigente ya completó la traducción de las glosas **inglés → español**: 218.876 palabras con `significado_es`, 182.495 con `fuente_es = 'marianmt'` y 0 pendientes. No existe `TraductorFondo` ni respaldo Argos/`deep-translator`; el flujo activo es `TraductorMarian` + `ControlTraduccion`, con Ollama y DeepL opcionales. Estado real y disclaimer en [README.md](../README.md) y [DOCUMENTACION_TECNICA.md](DOCUMENTACION_TECNICA.md)
+
 Actúa como ingeniero senior de Python, SQLite y PySide6 dentro de este repositorio (Nihongo Lab). Implementa un módulo de traducción híbrido, desacoplado y por capas para completar el español de las entradas de `word` (diccionario JP→ES de ~200.000 filas). Debe ser offline-first, no bloquear la interfaz y encajar con la arquitectura existente sin duplicar responsabilidades.
 
 ## Ajuste obligatorio a la arquitectura del proyecto
