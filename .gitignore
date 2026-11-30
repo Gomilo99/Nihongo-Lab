@@ -190,3 +190,5 @@ cython_debug/
 .cursorindexingignore
 nihongo_lab.db
 *.db
+nihongo_lab.db-shm
+nihongo_lab.db-wal
