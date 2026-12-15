@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS oracion (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     texto_ja TEXT NOT NULL,
     traduccion_es TEXT,
+    traduccion_en TEXT,
     fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
     origen TEXT
 );
@@ -152,6 +153,38 @@ CREATE TABLE IF NOT EXISTS progreso (
     dificultad INTEGER,
     FOREIGN KEY (word_id) REFERENCES word(id)
 );
+
+-- Progreso SRS común para palabras y kanji.
+CREATE TABLE IF NOT EXISTS estudio_progreso (
+    tipo TEXT NOT NULL,                         -- word | kanji
+    elemento_id INTEGER NOT NULL,
+    repasos INTEGER NOT NULL DEFAULT 0,
+    aciertos INTEGER NOT NULL DEFAULT 0,
+    fallos INTEGER NOT NULL DEFAULT 0,
+    racha INTEGER NOT NULL DEFAULT 0,
+    nivel_dominio INTEGER NOT NULL DEFAULT 0,
+    intervalo_dias INTEGER NOT NULL DEFAULT 0,
+    facilidad REAL NOT NULL DEFAULT 2.5,
+    proximo_repaso TEXT,
+    ultimo_repaso TEXT,
+    PRIMARY KEY (tipo, elemento_id)
+);
+
+CREATE TABLE IF NOT EXISTS repaso_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo TEXT NOT NULL,
+    elemento_id INTEGER NOT NULL,
+    fecha TEXT NOT NULL,
+    calificacion INTEGER NOT NULL,
+    intervalo_dias INTEGER,
+    facilidad REAL,
+    estado_anterior TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_estudio_progreso_repaso
+    ON estudio_progreso(tipo, proximo_repaso);
+CREATE INDEX IF NOT EXISTS idx_repaso_log_elemento
+    ON repaso_log(tipo, elemento_id, fecha);
 
 CREATE TABLE IF NOT EXISTS historial_busqueda (
     word_id INTEGER PRIMARY KEY,

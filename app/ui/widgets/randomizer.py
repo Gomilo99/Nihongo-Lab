@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 
 class RandomizerView(QWidget):
     word_selected = Signal(int) # Emite el word_id
+    practice_requested = Signal(list)  # Emite los word_id de la tanda
     
     def __init__(self, db_conn):
         super().__init__()
@@ -37,6 +38,10 @@ class RandomizerView(QWidget):
         self.btn_sacar.setProperty("class", "ActionBtn")
         self.btn_sacar.clicked.connect(self.sacar_palabras)
         controls_layout.addWidget(self.btn_sacar)
+        self.btn_practicar = QPushButton("Practicar esta tanda")
+        self.btn_practicar.setEnabled(False)
+        self.btn_practicar.clicked.connect(self._practicar_tanda)
+        controls_layout.addWidget(self.btn_practicar)
         
         layout.addLayout(controls_layout)
 
@@ -86,6 +91,8 @@ class RandomizerView(QWidget):
             """, (nivel, cantidad))
         
         resultados = cursor.fetchall()
+        self._tanda_ids = [int(p["id"]) for p in resultados]
+        self.btn_practicar.setEnabled(bool(self._tanda_ids))
 
         if not resultados:
             self.status.setText(
@@ -99,6 +106,10 @@ class RandomizerView(QWidget):
             tarjeta = WordMiniCard(p['id'], p['texto'], p['lectura_kana'], p['significado_es'] or p['significado_en'])
             tarjeta.clicked.connect(self.word_selected.emit)
             self.flow_layout.addWidget(tarjeta)
+
+    def _practicar_tanda(self):
+        if getattr(self, "_tanda_ids", []):
+            self.practice_requested.emit(list(self._tanda_ids))
 
 class WordMiniCard(QFrame):
     clicked = Signal(int)
