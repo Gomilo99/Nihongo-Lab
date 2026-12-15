@@ -88,6 +88,50 @@ def _column_exists(conn, table: str, column: str) -> bool:
 
 def _migrate(conn):
     """Migraciones idempotentes sobre bases de datos creadas con versiones previas."""
+    # Progreso SRS para palabras y kanji. Se mantiene separado del historial
+    # antiguo `progreso` para evitar colisiones entre IDs de ambas tablas.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS estudio_progreso (
+            tipo TEXT NOT NULL,
+            elemento_id INTEGER NOT NULL,
+            repasos INTEGER NOT NULL DEFAULT 0,
+            aciertos INTEGER NOT NULL DEFAULT 0,
+            fallos INTEGER NOT NULL DEFAULT 0,
+            racha INTEGER NOT NULL DEFAULT 0,
+            nivel_dominio INTEGER NOT NULL DEFAULT 0,
+            intervalo_dias INTEGER NOT NULL DEFAULT 0,
+            facilidad REAL NOT NULL DEFAULT 2.5,
+            proximo_repaso TEXT,
+            ultimo_repaso TEXT,
+            PRIMARY KEY (tipo, elemento_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS repaso_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tipo TEXT NOT NULL,
+            elemento_id INTEGER NOT NULL,
+            fecha TEXT NOT NULL,
+            calificacion INTEGER NOT NULL,
+            intervalo_dias INTEGER,
+            facilidad REAL,
+            estado_anterior TEXT
+        )
+        """
+    )
+    if _table_exists(conn, "repaso_log") and not _column_exists(conn, "repaso_log", "estado_anterior"):
+        conn.execute("ALTER TABLE repaso_log ADD COLUMN estado_anterior TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_estudio_progreso_repaso "
+        "ON estudio_progreso(tipo, proximo_repaso)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_repaso_log_elemento "
+        "ON repaso_log(tipo, elemento_id, fecha)"
+    )
     # Índice para el filtro por tipo de palabra.
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_word_tipo ON word(tipo)"
@@ -102,6 +146,9 @@ def _migrate(conn):
         ):
             if not _column_exists(conn, "word", columna):
                 conn.execute(f"ALTER TABLE word ADD COLUMN {columna} {definicion}")
+
+    if _table_exists(conn, "oracion") and not _column_exists(conn, "oracion", "traduccion_en"):
+        conn.execute("ALTER TABLE oracion ADD COLUMN traduccion_en TEXT")
 
     # Índice para seleccionar pendientes por fuente en los pipelines.
     if _table_exists(conn, "word"):

@@ -12,12 +12,14 @@ from app.ui.widgets.kanji_graph import KanjiGraphView
 from app.ui.widgets.catalog_views import KanjiIndexView, ListsView
 from app.ui.widgets.dictionary_view import DictionaryView
 from app.ui.widgets.phrases_view import PhrasesView
+from app.ui.widgets.practice_view import PracticeView
 from app.ui.widgets.add_word_dialog import AddWordDialog
 from app.ui.widgets.about_dialog import AboutDialog
 from app.ui.widgets.cards import ROW_ROLE
 from app.ajustes import leer_ajuste, escribir_ajuste
 from app.data.db import registrar_palabra_consultada
 from app.entorno import en_modo_cliente, ruta_logo
+from app.services.sesion_estudio import SesionEstudio
 from app import version
 
 
@@ -61,6 +63,12 @@ class MainWindow(QMainWindow):
         # Crear vistas
         self.randomizer_view = RandomizerView(self.db_conn)
         self.randomizer_view.word_selected.connect(self.show_word_detail)
+        self.randomizer_view.practice_requested.connect(self._iniciar_practica)
+        self.sesion_estudio = SesionEstudio()
+        self.practice_view = PracticeView(self.db_conn, self.sesion_estudio)
+        self.practice_view.navigate_random_requested.connect(
+            lambda: self.navigate("random")
+        )
         
         self.detail_view = DetailCardView(self.db_conn, self.control_traduccion)
         self.detail_view.back_requested.connect(self._go_back)
@@ -106,6 +114,7 @@ class MainWindow(QMainWindow):
         self.stacked_views.addWidget(self.dictionary_view)
         self.stacked_views.addWidget(self.lists_view)
         self.stacked_views.addWidget(self.phrases_view)
+        self.stacked_views.addWidget(self.practice_view)
         self.stacked_views.addWidget(self.settings_view)
 
         # Vistas alcanzables desde el sidebar (nav_id -> vista)
@@ -115,6 +124,7 @@ class MainWindow(QMainWindow):
             "dict": self.dictionary_view,
             "lists": self.lists_view,
             "phrases": self.phrases_view,
+            "practice": self.practice_view,
             "settings": self.settings_view,
         }
         # Secciones que deben recargarse al entrar desde el sidebar
@@ -420,6 +430,15 @@ class MainWindow(QMainWindow):
         self._current_nav_id = nav_id
         self._history.clear()
         self.stacked_views.setCurrentWidget(view)
+
+    def _iniciar_practica(self, palabra_ids):
+        self.sesion_estudio.reemplazar(
+            palabra_ids=palabra_ids,
+            kanji_ids=[],
+            origen="random",
+        )
+        self.practice_view.refresh_selection()
+        self.navigate("practice")
 
     def show_word_detail(self, word_id):
         self._open_view(self.detail_scroll)
